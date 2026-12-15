@@ -31,12 +31,12 @@ fun VideoPlayer(
     val preferences = remember(context) { context.getSharedPreferences("playback_positions", 0) }
     val player = remember(context) { ExoPlayer.Builder(context).build() }
     var speedIndex by remember { mutableIntStateOf(2) }
-    var subtitleDelayMs by remember(subtitleUri) { mutableIntStateOf(0) }
+    var subtitleDelayMs by remember(videoUri, subtitleUri) { mutableIntStateOf(preferences.getInt("subtitle_delay_${videoUri}_${subtitleUri}", 0)) }
     var subtitleStatus by remember { mutableStateOf<String?>(null) }
     val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
     val positionKey = remember(videoUri) { videoUri.toString() }
 
-    LaunchedEffect(player, videoUri, subtitleUri, subtitleDelayMs) {
+    LaunchedEffect(videoUri, subtitleUri, subtitleDelayMs) {\n        preferences.edit().putInt("subtitle_delay_${videoUri}_${subtitleUri}", subtitleDelayMs).apply()\n    }\n\n    LaunchedEffect(player, videoUri, subtitleUri, subtitleDelayMs) {
         val playbackSubtitle = if (subtitleUri != null && subtitleDelayMs != 0) {
             runCatching { createShiftedSubtitle(context, subtitleUri, subtitleDelayMs) }
                 .onFailure { subtitleStatus = "Could not apply subtitle delay: ${it.message ?: "file error"}" }
@@ -139,17 +139,27 @@ private suspend fun createShiftedSubtitle(
 ): File = withContext(Dispatchers.IO) {
     val original = context.contentResolver.openInputStream(source)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
         ?: error("Unable to read subtitle file")
-    val timestamp = Regex("""(\\d{2,}:\\d{2}:\\d{2})([,.])(\\d{3})""")
+    // Accept both SRT (HH:MM:SS,mmm) and WebVTT
+    // (HH:MM:SS.mmm or MM:SS.mmm) timestamps.
+    val timestamp = Regex("""(?<![\\d:])(?:(\\d{2,}):)?(\\d{2}):(\\d{2})[,.](\\d{3})(?!\\d)""")
     val shifted = timestamp.replace(original) { match ->
         val parts = match.groupValues
-        val clock = parts[1].split(":").map { it.toLong() }
-        val total = ((clock[0] * 3600 + clock[1] * 60 + clock[2]) * 1000 + parts[3].toLong() + offsetMs)
+        val hadHours = parts[1].isNotEmpty()
+        val hours = parts[1].toLongOrNull() ?: 0L
+        val minutes = parts[2].toLong()
+        val seconds = parts[3].toLong()
+        val millis = parts[4].toLong()
+        val total = ((hours * 3600 + minutes * 60 + seconds) * 1000 + millis + offsetMs)
             .coerceAtLeast(0L)
-        val hours = total / 3_600_000
-        val minutes = (total / 60_000) % 60
-        val seconds = (total / 1000) % 60
-        val millis = total % 1000
-        String.format(Locale.ROOT, "%02d:%02d:%02d%s%03d", hours, minutes, seconds, parts[2], millis)
+        val outHours = total / 3_600_000
+        val outMinutes = (total / 60_000) % 60
+        val outSeconds = (total / 1000) % 60
+        val outMillis = total % 1000
+        if (hadHours || outHours > 0) {
+            String.format(Locale.ROOT, "%02d:%02d:%02d%s%03d", outHours, outMinutes, outSeconds, if (match.value.contains(",")) "," else ".", outMillis)
+        } else {
+            String.format(Locale.ROOT, "%02d:%02d%s%03d", outMinutes, outSeconds, if (match.value.contains(",")) "," else ".", outMillis)
+        }
     }
     val extension = if (source.lastPathSegment.orEmpty().lowercase(Locale.ROOT).endsWith(".vtt")) "vtt" else "srt"
     val output = File(context.cacheDir, "subtitle_shifted_${offsetMs}_${source.lastPathSegment.hashCode()}.$extension")
