@@ -26,11 +26,16 @@ jobs:
           gradle-version: '8.9'
       - name: Build and test
         run: |
-          for attempt in 1 2 3; do
-            gradle testDebugUnitTest compileDebugKotlin && exit 0
-            if [ "$attempt" -lt 3 ]; then
-              echo "Gradle dependency request failed; retrying in $((attempt * 30)) seconds..."
-              sleep $((attempt * 30))
+          # Limit parallel dependency requests and retry transient Maven Central throttling.
+          for attempt in 1 2 3 4 5; do
+            if gradle --no-daemon --max-workers=2 testDebugUnitTest compileDebugKotlin; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 5 ]; then
+              wait_seconds=$((attempt * 45))
+              echo "Gradle failed (possibly transient repository throttling); retrying in ${wait_seconds}s (attempt $((attempt + 1))/5)..."
+              sleep "$wait_seconds"
             fi
           done
+          echo "Build and tests failed after 5 attempts."
           exit 1
