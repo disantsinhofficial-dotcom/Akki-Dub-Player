@@ -6,6 +6,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import android.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -13,6 +14,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.TrackSelectionDialogBuilder
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +38,8 @@ fun VideoPlayer(
     var subtitleStatus by remember { mutableStateOf<String?>(null) }
     val subtitleSizes = listOf(0.85f, 1f, 1.2f, 1.4f)
     var subtitleSizeIndex by remember(videoUri, subtitleUri) { mutableIntStateOf(preferences.getInt("subtitle_size_${videoUri}_${subtitleUri}", 1).coerceIn(0, 3)) }
+    var subtitleStyleIndex by remember(videoUri, subtitleUri) { mutableIntStateOf(preferences.getInt("subtitle_style_${videoUri}_${subtitleUri}", 0).coerceIn(0, 2)) }
+    val subtitleStyles = listOf("Classic", "Yellow", "High contrast")
     val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
     val positionKey = remember(videoUri) { videoUri.toString() }
 
@@ -45,6 +49,10 @@ fun VideoPlayer(
 
     LaunchedEffect(videoUri, subtitleUri, subtitleSizeIndex) {
         preferences.edit().putInt("subtitle_size_${videoUri}_${subtitleUri}", subtitleSizeIndex).apply()
+    }
+
+    LaunchedEffect(videoUri, subtitleUri, subtitleStyleIndex) {
+        preferences.edit().putInt("subtitle_style_${videoUri}_${subtitleUri}", subtitleStyleIndex).apply()
     }
 
     LaunchedEffect(player, videoUri, subtitleUri, subtitleDelayMs) {
@@ -108,7 +116,10 @@ fun VideoPlayer(
             } },
             update = { view ->
                 view.player = player
-                view.subtitleView?.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subtitleSizes[subtitleSizeIndex])
+                view.subtitleView?.apply {
+                    setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subtitleSizes[subtitleSizeIndex])
+                    setStyle(subtitleCaptionStyle(subtitleStyleIndex))
+                }
             }
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -145,6 +156,12 @@ fun VideoPlayer(
                 Text("Subtitle size", modifier = Modifier.alignByBaseline())
                 OutlinedButton(onClick = { subtitleSizeIndex = (subtitleSizeIndex + 1) % subtitleSizes.size }) {
                     Text(listOf("Small", "Normal", "Large", "Extra large")[subtitleSizeIndex])
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Subtitle appearance", modifier = Modifier.alignByBaseline())
+                OutlinedButton(onClick = { subtitleStyleIndex = (subtitleStyleIndex + 1) % subtitleStyles.size }) {
+                    Text(subtitleStyles[subtitleStyleIndex])
                 }
             }
             subtitleStatus?.let { Text(it, style = androidx.compose.material3.MaterialTheme.typography.bodySmall) }
@@ -185,4 +202,10 @@ private suspend fun createShiftedSubtitle(
     val output = File(context.cacheDir, "subtitle_shifted_${offsetMs}_${source.lastPathSegment.hashCode()}.$extension")
     output.writeText(shifted, Charsets.UTF_8)
     output
+}
+
+private fun subtitleCaptionStyle(index: Int): CaptionStyleCompat = when (index) {
+    1 -> CaptionStyleCompat(Color.YELLOW, Color.TRANSPARENT, Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, Color.BLACK, null)
+    2 -> CaptionStyleCompat(Color.WHITE, Color.BLACK, Color.BLACK, CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, Color.BLACK, null)
+    else -> CaptionStyleCompat(Color.WHITE, Color.TRANSPARENT, Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, Color.BLACK, null)
 }
