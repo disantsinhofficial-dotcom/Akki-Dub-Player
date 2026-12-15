@@ -43,6 +43,10 @@ fun VideoPlayer(
         preferences.edit().putInt("subtitle_delay_${videoUri}_${subtitleUri}", subtitleDelayMs).apply()
     }
 
+    LaunchedEffect(videoUri, subtitleUri, subtitleSizeIndex) {
+        preferences.edit().putInt("subtitle_size_${videoUri}_${subtitleUri}", subtitleSizeIndex).apply()
+    }
+
     LaunchedEffect(player, videoUri, subtitleUri, subtitleDelayMs) {
         val playbackSubtitle = if (subtitleUri != null && subtitleDelayMs != 0) {
             runCatching { createShiftedSubtitle(context, subtitleUri, subtitleDelayMs) }
@@ -102,7 +106,10 @@ fun VideoPlayer(
                 useController = true
                 controllerAutoShow = true
             } },
-            update = { view ->\n                view.player = player\n                view.subtitleView?.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subtitleSizes[subtitleSizeIndex])\n            }
+            update = { view ->
+                view.player = player
+                view.subtitleView?.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subtitleSizes[subtitleSizeIndex])
+            }
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = {
@@ -134,7 +141,13 @@ fun VideoPlayer(
                 OutlinedButton(onClick = { subtitleDelayMs = 0 }) { Text("Reset") }
                 OutlinedButton(onClick = { subtitleDelayMs = (subtitleDelayMs + 250).coerceAtMost(5000) }) { Text("+250 ms") }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {\n                Text("Subtitle size", modifier = Modifier.alignByBaseline())\n                OutlinedButton(onClick = { subtitleSizeIndex = (subtitleSizeIndex + 1) % subtitleSizes.size }) {\n                    Text(listOf("Small", "Normal", "Large", "Extra large")[subtitleSizeIndex])\n                }\n            }\n            subtitleStatus?.let { Text(it, style = androidx.compose.material3.MaterialTheme.typography.bodySmall) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Subtitle size", modifier = Modifier.alignByBaseline())
+                OutlinedButton(onClick = { subtitleSizeIndex = (subtitleSizeIndex + 1) % subtitleSizes.size }) {
+                    Text(listOf("Small", "Normal", "Large", "Extra large")[subtitleSizeIndex])
+                }
+            }
+            subtitleStatus?.let { Text(it, style = androidx.compose.material3.MaterialTheme.typography.bodySmall) }
         }
     }
 }
