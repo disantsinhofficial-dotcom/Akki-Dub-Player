@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -41,7 +42,7 @@ fun VideoPlayer(
 
     androidx.compose.foundation.layout.Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(androidx.compose.ui.unit.dp(8))
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         AndroidView(
             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
