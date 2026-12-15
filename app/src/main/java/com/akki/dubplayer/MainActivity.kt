@@ -106,6 +106,9 @@ private fun AkkiDubApp() {
                         }
                     }
                 }
+                selectedVideo?.let { uri ->
+                    VideoPlayer(videoUri = uri)
+                }
                 Text("Dubbing workspace", style = MaterialTheme.typography.titleLarge)
                 ActionTile("Hindi voice", "Natural narration and character voices", Icons.Default.Language) { }
                 Text("Interface theme", style = MaterialTheme.typography.titleMedium)
