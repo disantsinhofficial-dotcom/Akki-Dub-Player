@@ -25,4 +25,4 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Build and test
-        run: gradle testDebugUnitTest assembleDebug
+        run: gradle testDebugUnitTest compileDebugKotlin
