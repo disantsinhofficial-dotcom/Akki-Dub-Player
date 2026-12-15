@@ -33,7 +33,7 @@ fun VideoPlayer(
         val itemBuilder = MediaItem.Builder().setUri(videoUri)
         if (subtitleUri != null) {
             val name = subtitleUri.lastPathSegment.orEmpty().lowercase()
-            val mime = if (name.endsWith(".vtt")) C.MIME_TYPE_TEXT_VTT else C.MIME_TYPE_SUBRIP
+            val mime = if (name.endsWith(".vtt")) "text/vtt" else "application/x-subrip"
             itemBuilder.setSubtitleConfigurations(listOf(
                 MediaItem.SubtitleConfiguration.Builder(subtitleUri)
                     .setMimeType(mime)
@@ -79,21 +79,21 @@ fun VideoPlayer(
             update = { it.player = player }
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(Modifier.weight(1f), onClick = {
+            OutlinedButton(onClick = {
                 TrackSelectionDialogBuilder(context, "Audio tracks", player, C.TRACK_TYPE_AUDIO).build().show()
-            }) { Text("Audio") }
-            OutlinedButton(Modifier.weight(1f), onClick = {
+            }, modifier = Modifier.weight(1f)) { Text("Audio") }
+            OutlinedButton(onClick = {
                 TrackSelectionDialogBuilder(context, "Subtitles", player, C.TRACK_TYPE_TEXT).build().show()
-            }) { Text("Tracks") }
+            }, modifier = Modifier.weight(1f)) { Text("Tracks") }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(Modifier.weight(1f), onClick = onChooseSubtitle) {
+            OutlinedButton(onClick = onChooseSubtitle, modifier = Modifier.weight(1f)) {
                 Text(if (subtitleUri == null) "Load SRT/VTT" else "Change subtitles")
             }
             OutlinedButton(Modifier.weight(1f), onClick = {
                 speedIndex = (speedIndex + 1) % speeds.size
                 player.setPlaybackSpeed(speeds[speedIndex])
-            }) { Text("Speed: ${speeds[speedIndex]}x") }
+            }, modifier = Modifier.weight(1f)) { Text("Speed: ${speeds[speedIndex]}x") }
         }
     }
 }
