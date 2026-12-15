@@ -13,6 +13,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.TrackSelectionDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -33,6 +34,8 @@ fun VideoPlayer(
     var speedIndex by remember { mutableIntStateOf(2) }
     var subtitleDelayMs by remember(videoUri, subtitleUri) { mutableIntStateOf(preferences.getInt("subtitle_delay_${videoUri}_${subtitleUri}", 0)) }
     var subtitleStatus by remember { mutableStateOf<String?>(null) }
+    val subtitleSizes = listOf(0.85f, 1f, 1.2f, 1.4f)
+    var subtitleSizeIndex by remember(videoUri, subtitleUri) { mutableIntStateOf(preferences.getInt("subtitle_size_${videoUri}_${subtitleUri}", 1).coerceIn(0, 3)) }
     val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
     val positionKey = remember(videoUri) { videoUri.toString() }
 
@@ -99,7 +102,7 @@ fun VideoPlayer(
                 useController = true
                 controllerAutoShow = true
             } },
-            update = { it.player = player }
+            update = { view ->\n                view.player = player\n                view.subtitleView?.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subtitleSizes[subtitleSizeIndex])\n            }
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = {
@@ -131,7 +134,7 @@ fun VideoPlayer(
                 OutlinedButton(onClick = { subtitleDelayMs = 0 }) { Text("Reset") }
                 OutlinedButton(onClick = { subtitleDelayMs = (subtitleDelayMs + 250).coerceAtMost(5000) }) { Text("+250 ms") }
             }
-            subtitleStatus?.let { Text(it, style = androidx.compose.material3.MaterialTheme.typography.bodySmall) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {\n                Text("Subtitle size", modifier = Modifier.alignByBaseline())\n                OutlinedButton(onClick = { subtitleSizeIndex = (subtitleSizeIndex + 1) % subtitleSizes.size }) {\n                    Text(listOf("Small", "Normal", "Large", "Extra large")[subtitleSizeIndex])\n                }\n            }\n            subtitleStatus?.let { Text(it, style = androidx.compose.material3.MaterialTheme.typography.bodySmall) }
         }
     }
 }
