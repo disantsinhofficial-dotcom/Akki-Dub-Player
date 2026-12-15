@@ -90,7 +90,7 @@ fun VideoPlayer(
             OutlinedButton(onClick = onChooseSubtitle, modifier = Modifier.weight(1f)) {
                 Text(if (subtitleUri == null) "Load SRT/VTT" else "Change subtitles")
             }
-            OutlinedButton(Modifier.weight(1f), onClick = {
+            OutlinedButton(onClick = {
                 speedIndex = (speedIndex + 1) % speeds.size
                 player.setPlaybackSpeed(speeds[speedIndex])
             }, modifier = Modifier.weight(1f)) { Text("Speed: ${speeds[speedIndex]}x") }
