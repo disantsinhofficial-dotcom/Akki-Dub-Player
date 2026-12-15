@@ -36,7 +36,11 @@ fun VideoPlayer(
     val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
     val positionKey = remember(videoUri) { videoUri.toString() }
 
-    LaunchedEffect(videoUri, subtitleUri, subtitleDelayMs) {\n        preferences.edit().putInt("subtitle_delay_${videoUri}_${subtitleUri}", subtitleDelayMs).apply()\n    }\n\n    LaunchedEffect(player, videoUri, subtitleUri, subtitleDelayMs) {
+    LaunchedEffect(videoUri, subtitleUri, subtitleDelayMs) {
+        preferences.edit().putInt("subtitle_delay_${videoUri}_${subtitleUri}", subtitleDelayMs).apply()
+    }
+
+    LaunchedEffect(player, videoUri, subtitleUri, subtitleDelayMs) {
         val playbackSubtitle = if (subtitleUri != null && subtitleDelayMs != 0) {
             runCatching { createShiftedSubtitle(context, subtitleUri, subtitleDelayMs) }
                 .onFailure { subtitleStatus = "Could not apply subtitle delay: ${it.message ?: "file error"}" }
@@ -141,7 +145,7 @@ private suspend fun createShiftedSubtitle(
         ?: error("Unable to read subtitle file")
     // Accept both SRT (HH:MM:SS,mmm) and WebVTT
     // (HH:MM:SS.mmm or MM:SS.mmm) timestamps.
-    val timestamp = Regex("""(?<![\\d:])(?:(\\d{2,}):)?(\\d{2}):(\\d{2})[,.](\\d{3})(?!\\d)""")
+    val timestamp = Regex("""(?<![\d:])(?:(\d{2,}):)?(\d{2}):(\d{2})[,.](\d{3})(?!\d)""")
     val shifted = timestamp.replace(original) { match ->
         val parts = match.groupValues
         val hadHours = parts[1].isNotEmpty()
