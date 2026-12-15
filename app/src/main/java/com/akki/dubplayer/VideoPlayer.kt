@@ -2,6 +2,7 @@ package com.akki.dubplayer
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -13,7 +14,11 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.TrackSelectionDialogBuilder
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.Locale
 
 @Composable
 fun VideoPlayer(
@@ -26,16 +31,30 @@ fun VideoPlayer(
     val preferences = remember(context) { context.getSharedPreferences("playback_positions", 0) }
     val player = remember(context) { ExoPlayer.Builder(context).build() }
     var speedIndex by remember { mutableIntStateOf(2) }
+    var subtitleDelayMs by remember(subtitleUri) { mutableIntStateOf(0) }
+    var subtitleStatus by remember { mutableStateOf<String?>(null) }
     val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
     val positionKey = remember(videoUri) { videoUri.toString() }
 
-    LaunchedEffect(player, videoUri, subtitleUri) {
+    LaunchedEffect(player, videoUri, subtitleUri, subtitleDelayMs) {
+        val playbackSubtitle = if (subtitleUri != null && subtitleDelayMs != 0) {
+            runCatching { createShiftedSubtitle(context, subtitleUri, subtitleDelayMs) }
+                .onFailure { subtitleStatus = "Could not apply subtitle delay: ${it.message ?: "file error"}" }
+                .getOrNull()
+                ?.let { android.net.Uri.fromFile(it) }
+                ?: subtitleUri
+        } else subtitleUri
+
+        if (subtitleUri == null) subtitleStatus = null
+        else if (subtitleDelayMs == 0) subtitleStatus = "External subtitle delay: 0 ms"
+        else if (playbackSubtitle != subtitleUri) subtitleStatus = "External subtitle delay: ${subtitleDelayMs} ms"
+
         val itemBuilder = MediaItem.Builder().setUri(videoUri)
-        if (subtitleUri != null) {
-            val name = subtitleUri.lastPathSegment.orEmpty().lowercase()
+        if (playbackSubtitle != null) {
+            val name = playbackSubtitle.lastPathSegment.orEmpty().lowercase(Locale.ROOT)
             val mime = if (name.endsWith(".vtt")) "text/vtt" else "application/x-subrip"
             itemBuilder.setSubtitleConfigurations(listOf(
-                MediaItem.SubtitleConfiguration.Builder(subtitleUri)
+                MediaItem.SubtitleConfiguration.Builder(playbackSubtitle)
                     .setMimeType(mime)
                     .setLanguage("und")
                     .setLabel("External subtitles")
@@ -43,9 +62,9 @@ fun VideoPlayer(
                     .build()
             ))
         }
+        val savedPosition = preferences.getLong(positionKey, 0L)
         player.setMediaItem(itemBuilder.build())
         player.prepare()
-        val savedPosition = preferences.getLong(positionKey, 0L)
         if (savedPosition > 0L) player.seekTo(savedPosition)
         player.playWhenReady = true
     }
@@ -95,5 +114,45 @@ fun VideoPlayer(
                 player.setPlaybackSpeed(speeds[speedIndex])
             }, modifier = Modifier.weight(1f)) { Text("Speed: ${speeds[speedIndex]}x") }
         }
+        if (subtitleUri != null) {
+            Text("Subtitle delay (external SRT/VTT): ${subtitleDelayMs} ms")
+            Slider(
+                value = subtitleDelayMs.toFloat(),
+                onValueChange = { subtitleDelayMs = (it / 250f).toInt() * 250 },
+                valueRange = -5000f..5000f,
+                steps = 39
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                OutlinedButton(onClick = { subtitleDelayMs = (subtitleDelayMs - 250).coerceAtLeast(-5000) }) { Text("−250 ms") }
+                OutlinedButton(onClick = { subtitleDelayMs = 0 }) { Text("Reset") }
+                OutlinedButton(onClick = { subtitleDelayMs = (subtitleDelayMs + 250).coerceAtMost(5000) }) { Text("+250 ms") }
+            }
+            subtitleStatus?.let { Text(it, style = androidx.compose.material3.MaterialTheme.typography.bodySmall) }
+        }
     }
+}
+
+private suspend fun createShiftedSubtitle(
+    context: android.content.Context,
+    source: android.net.Uri,
+    offsetMs: Int
+): File = withContext(Dispatchers.IO) {
+    val original = context.contentResolver.openInputStream(source)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+        ?: error("Unable to read subtitle file")
+    val timestamp = Regex("""(\\d{2,}:\\d{2}:\\d{2})([,.])(\\d{3})""")
+    val shifted = timestamp.replace(original) { match ->
+        val parts = match.groupValues
+        val clock = parts[1].split(":").map { it.toLong() }
+        val total = ((clock[0] * 3600 + clock[1] * 60 + clock[2]) * 1000 + parts[3].toLong() + offsetMs)
+            .coerceAtLeast(0L)
+        val hours = total / 3_600_000
+        val minutes = (total / 60_000) % 60
+        val seconds = (total / 1000) % 60
+        val millis = total % 1000
+        String.format(Locale.ROOT, "%02d:%02d:%02d%s%03d", hours, minutes, seconds, parts[2], millis)
+    }
+    val extension = if (source.lastPathSegment.orEmpty().lowercase(Locale.ROOT).endsWith(".vtt")) "vtt" else "srt"
+    val output = File(context.cacheDir, "subtitle_shifted_${offsetMs}_${source.lastPathSegment.hashCode()}.$extension")
+    output.writeText(shifted, Charsets.UTF_8)
+    output
 }
