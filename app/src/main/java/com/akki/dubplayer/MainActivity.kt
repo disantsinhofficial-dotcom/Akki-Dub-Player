@@ -38,8 +38,14 @@ private fun AkkiDubApp() {
     var selectedTheme by remember { mutableStateOf(AppTheme.CINEMATIC) }
     var selectedVideo by remember { mutableStateOf<Uri?>(null) }
     var selectedSubtitle by remember { mutableStateOf<Uri?>(null) }
-    var selectedHindiAudio by remember { mutableStateOf<Uri?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
+    val audioPreferences = remember(context) { context.getSharedPreferences("dub_player_audio", 0) }
+    var selectedHindiAudio by remember(audioPreferences) {
+        mutableStateOf(audioPreferences.getString("selected_hindi_audio_uri", null)?.let(Uri::parse))
+    }
+    LaunchedEffect(selectedHindiAudio) {
+        audioPreferences.edit().putString("selected_hindi_audio_uri", selectedHindiAudio?.toString()).apply()
+    }
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let {
             runCatching { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -96,9 +102,14 @@ private fun AkkiDubApp() {
                 Text("Dubbing workspace", style = MaterialTheme.typography.titleLarge)
                 ActionTile(
                     if (selectedHindiAudio == null) "Load Hindi audio track" else "Change Hindi audio track",
-                    selectedHindiAudio?.lastPathSegment ?: "Play an external Hindi audio file with this video",
+                    selectedHindiAudio?.lastPathSegment ?: "Choose an external Hindi audio file",
                     Icons.Default.Language
                 ) { audioPicker.launch(arrayOf("audio/*")) }
+                if (selectedHindiAudio != null) {
+                    TextButton(onClick = { selectedHindiAudio = null }) {
+                        Text("Remove selected Hindi audio")
+                    }
+                }
                 Text("Interface theme", style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThemeChoice("Cinematic", selectedTheme == AppTheme.CINEMATIC) { selectedTheme = AppTheme.CINEMATIC }
