@@ -38,11 +38,18 @@ private fun AkkiDubApp() {
     var selectedTheme by remember { mutableStateOf(AppTheme.CINEMATIC) }
     var selectedVideo by remember { mutableStateOf<Uri?>(null) }
     var selectedSubtitle by remember { mutableStateOf<Uri?>(null) }
+    var selectedHindiAudio by remember { mutableStateOf<Uri?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let {
             runCatching { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             selectedVideo = it
+        }
+    }
+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let {
+            runCatching { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            selectedHindiAudio = it
         }
     }
     val subtitlePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -83,11 +90,15 @@ private fun AkkiDubApp() {
                     }
                 }
                 selectedVideo?.let { uri ->
-                    VideoPlayer(videoUri = uri, subtitleUri = selectedSubtitle,
+                    VideoPlayer(videoUri = uri, subtitleUri = selectedSubtitle, externalAudioUri = selectedHindiAudio,
                         onChooseSubtitle = { subtitlePicker.launch(arrayOf("application/x-subrip", "text/vtt", "text/plain")) })
                 }
                 Text("Dubbing workspace", style = MaterialTheme.typography.titleLarge)
-                ActionTile("Hindi voice", "Natural narration and character voices", Icons.Default.Language) { }
+                ActionTile(
+                    if (selectedHindiAudio == null) "Load Hindi audio track" else "Change Hindi audio track",
+                    selectedHindiAudio?.lastPathSegment ?: "Play an external Hindi audio file with this video",
+                    Icons.Default.Language
+                ) { audioPicker.launch(arrayOf("audio/*")) }
                 Text("Interface theme", style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThemeChoice("Cinematic", selectedTheme == AppTheme.CINEMATIC) { selectedTheme = AppTheme.CINEMATIC }

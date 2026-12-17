@@ -17,6 +17,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.SubtitleView
@@ -31,6 +33,7 @@ import java.util.Locale
 fun VideoPlayer(
     videoUri: android.net.Uri,
     subtitleUri: android.net.Uri? = null,
+    externalAudioUri: android.net.Uri? = null,
     onChooseSubtitle: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -59,7 +62,7 @@ fun VideoPlayer(
         preferences.edit().putInt("subtitle_style_${videoUri}_${subtitleUri}", subtitleStyleIndex).apply()
     }
 
-    LaunchedEffect(player, videoUri, subtitleUri, subtitleDelayMs) {
+    LaunchedEffect(player, videoUri, subtitleUri, externalAudioUri, subtitleDelayMs) {
         val playbackSubtitle = if (subtitleUri != null && subtitleDelayMs != 0) {
             runCatching { createShiftedSubtitle(context, subtitleUri, subtitleDelayMs) }
                 .onFailure { subtitleStatus = "Could not apply subtitle delay: ${it.message ?: "file error"}" }
@@ -86,7 +89,13 @@ fun VideoPlayer(
             ))
         }
         val savedPosition = preferences.getLong(positionKey, 0L)
-        player.setMediaItem(itemBuilder.build())
+        val videoSource = DefaultMediaSourceFactory(context).createMediaSource(itemBuilder.build())
+        val playbackSource = externalAudioUri?.let { audioUri ->
+            val audioSource = DefaultMediaSourceFactory(context).createMediaSource(MediaItem.fromUri(audioUri))
+            MergingMediaSource(videoSource, audioSource)
+        }
+        if (playbackSource != null) player.setMediaSource(playbackSource)
+        else player.setMediaSource(videoSource)
         player.prepare()
         if (savedPosition > 0L) player.seekTo(savedPosition)
         player.playWhenReady = true
