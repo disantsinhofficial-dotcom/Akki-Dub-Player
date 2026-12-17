@@ -1,6 +1,10 @@
 package com.akki.dubplayer
 
 import androidx.compose.foundation.layout.*
+import android.app.Activity
+import android.app.PictureInPictureParams
+import android.os.Build
+import android.util.Rational
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -123,6 +127,13 @@ fun VideoPlayer(
             }
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    (context as? Activity)?.enterPictureInPictureMode(
+                        PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()
+                    )
+                }
+            }, modifier = Modifier.weight(1f), enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) { Text("PiP") }
             OutlinedButton(onClick = {
                 TrackSelectionDialogBuilder(context, "Audio tracks", player, C.TRACK_TYPE_AUDIO).build().show()
             }, modifier = Modifier.weight(1f)) { Text("Audio") }
