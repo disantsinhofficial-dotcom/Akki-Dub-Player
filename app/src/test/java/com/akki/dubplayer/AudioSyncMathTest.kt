@@ -19,6 +19,13 @@ class AudioSyncMathTest {
         assertEquals(1750L, AudioSyncMath.targetAudioPositionMs(1000, -750))
     }
 
+    @Test fun externalAudioStopsAtItsEndInsteadOfRepeatedlySeeking() {
+        assertFalse(AudioSyncMath.isPastAudioEnd(4999, 5000))
+        assertTrue(AudioSyncMath.isPastAudioEnd(5000, 5000))
+        assertTrue(AudioSyncMath.isPastAudioEnd(5200, 5000))
+        assertFalse(AudioSyncMath.isPastAudioEnd(5200, -1)) // unknown duration
+    }
+
     @Test fun driftCorrectionUsesTolerance() {
         assertFalse(AudioSyncMath.needsCorrection(1000, 800, 0, 350))
         assertTrue(AudioSyncMath.needsCorrection(1000, 600, 0, 350))
