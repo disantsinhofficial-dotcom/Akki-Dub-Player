@@ -36,9 +36,15 @@ private enum class AppTheme { CINEMATIC, DARK, LIGHT }
 @Composable
 private fun AkkiDubApp() {
     var selectedTheme by remember { mutableStateOf(AppTheme.CINEMATIC) }
-    var selectedVideo by remember { mutableStateOf<Uri?>(null) }
-    var selectedSubtitle by remember { mutableStateOf<Uri?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
+    val libraryPreferences = remember(context) { context.getSharedPreferences("dub_player_library", 0) }
+    var selectedVideo by remember(libraryPreferences) {
+        mutableStateOf(libraryPreferences.getString("last_video_uri", null)?.let(Uri::parse))
+    }
+    var selectedSubtitle by remember { mutableStateOf<Uri?>(null) }
+    LaunchedEffect(selectedVideo) {
+        libraryPreferences.edit().putString("last_video_uri", selectedVideo?.toString()).apply()
+    }
     val audioPreferences = remember(context) { context.getSharedPreferences("dub_player_audio", 0) }
     var selectedHindiAudio by remember(audioPreferences) {
         mutableStateOf(audioPreferences.getString("selected_hindi_audio_uri", null)?.let(Uri::parse))
