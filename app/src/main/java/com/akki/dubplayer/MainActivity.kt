@@ -124,9 +124,19 @@ private fun AkkiDubApp() {
                     Text("My Watchlist", style = MaterialTheme.typography.titleLarge)
                     favoriteVideos.toList().forEach { savedUri ->
                         val saved = Uri.parse(savedUri)
-                        ActionTile(saved.lastPathSegment ?: "Saved movie", "Open from Watchlist", Icons.Default.Movie) {
-                            selectedVideo = saved
-                            selectedSubtitle = null
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.weight(1f)) {
+                                ActionTile(saved.lastPathSegment ?: "Saved movie", "Open from Watchlist", Icons.Default.Movie) {
+                                    selectedVideo = saved
+                                    selectedSubtitle = null
+                                }
+                            }
+                            IconButton(onClick = {
+                                favoriteVideos.remove(savedUri)
+                                favoritePreferences.edit().putStringSet("video_uris", favoriteVideos.toSet()).apply()
+                            }) {
+                                Icon(Icons.Default.FolderOpen, contentDescription = "Remove from watchlist")
+                            }
                         }
                     }
                 }
