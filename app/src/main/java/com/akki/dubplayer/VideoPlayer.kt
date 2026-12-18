@@ -18,7 +18,6 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.SubtitleView
@@ -40,6 +39,8 @@ fun VideoPlayer(
     val context = LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("playback_positions", 0) }
     val player = remember(context) { ExoPlayer.Builder(context).build() }
+    val dubbingPlayer = remember(context) { ExoPlayer.Builder(context).build() }
+    var dubbingDelayMs by remember(videoUri, externalAudioUri) { mutableIntStateOf(preferences.getInt("dubbing_delay_${videoUri}_${externalAudioUri}", 0).coerceIn(-5000, 5000)) }
     var speedIndex by remember { mutableIntStateOf(2) }
     var subtitleDelayMs by remember(videoUri, subtitleUri) { mutableIntStateOf(preferences.getInt("subtitle_delay_${videoUri}_${subtitleUri}", 0)) }
     var subtitleStatus by remember { mutableStateOf<String?>(null) }
@@ -52,6 +53,10 @@ fun VideoPlayer(
 
     LaunchedEffect(videoUri, subtitleUri, subtitleDelayMs) {
         preferences.edit().putInt("subtitle_delay_${videoUri}_${subtitleUri}", subtitleDelayMs).apply()
+    }
+
+    LaunchedEffect(videoUri, externalAudioUri, dubbingDelayMs) {
+        preferences.edit().putInt("dubbing_delay_${videoUri}_${externalAudioUri}", dubbingDelayMs).apply()
     }
 
     LaunchedEffect(videoUri, subtitleUri, subtitleSizeIndex) {
@@ -90,15 +95,45 @@ fun VideoPlayer(
         }
         val savedPosition = preferences.getLong(positionKey, 0L)
         val videoSource = DefaultMediaSourceFactory(context).createMediaSource(itemBuilder.build())
-        val playbackSource = externalAudioUri?.let { audioUri ->
-            val audioSource = DefaultMediaSourceFactory(context).createMediaSource(MediaItem.fromUri(audioUri))
-            MergingMediaSource(videoSource, audioSource)
-        }
-        if (playbackSource != null) player.setMediaSource(playbackSource)
-        else player.setMediaSource(videoSource)
+        player.volume = if (externalAudioUri != null) 0f else 1f
+        player.setMediaSource(videoSource)
         player.prepare()
         if (savedPosition > 0L) player.seekTo(savedPosition)
         player.playWhenReady = true
+    }
+
+    LaunchedEffect(dubbingPlayer, externalAudioUri) {
+        if (externalAudioUri == null) {
+            dubbingPlayer.stop()
+            dubbingPlayer.clearMediaItems()
+        } else {
+            dubbingPlayer.setMediaItem(MediaItem.fromUri(externalAudioUri))
+            dubbingPlayer.prepare()
+            dubbingPlayer.playWhenReady = false
+        }
+    }
+
+    LaunchedEffect(player, dubbingPlayer, externalAudioUri, dubbingDelayMs, speedIndex) {
+        while (true) {
+            if (externalAudioUri != null && player.playbackState == androidx.media3.common.Player.STATE_READY) {
+                val videoPosition = player.currentPosition.coerceAtLeast(0L)
+                val waitForDelay = AudioSyncMath.shouldWaitForDelayedAudio(videoPosition, dubbingDelayMs)
+                if (waitForDelay || !player.isPlaying) {
+                    dubbingPlayer.playWhenReady = false
+                } else {
+                    val target = AudioSyncMath.targetAudioPositionMs(videoPosition, dubbingDelayMs)
+                    if (dubbingPlayer.playbackState == androidx.media3.common.Player.STATE_READY &&
+                        AudioSyncMath.needsCorrection(videoPosition, dubbingPlayer.currentPosition, dubbingDelayMs)) {
+                        dubbingPlayer.seekTo(target)
+                    }
+                    dubbingPlayer.setPlaybackSpeed(speeds[speedIndex])
+                    dubbingPlayer.playWhenReady = true
+                }
+            } else {
+                dubbingPlayer.playWhenReady = false
+            }
+            delay(100)
+        }
     }
 
     LaunchedEffect(player, positionKey) {
@@ -110,12 +145,13 @@ fun VideoPlayer(
         }
     }
 
-    DisposableEffect(player, positionKey) {
+    DisposableEffect(player, dubbingPlayer, positionKey) {
         onDispose {
             if (player.currentPosition > 0L) {
                 preferences.edit().putLong(positionKey, player.currentPosition).apply()
             }
             player.release()
+            dubbingPlayer.release()
         }
     }
 
@@ -158,6 +194,21 @@ fun VideoPlayer(
                 speedIndex = (speedIndex + 1) % speeds.size
                 player.setPlaybackSpeed(speeds[speedIndex])
             }, modifier = Modifier.weight(1f)) { Text("Speed: ${speeds[speedIndex]}x") }
+        }
+        if (externalAudioUri != null) {
+            Text("Hindi dubbing sync: ${if (dubbingDelayMs > 0) "+" else ""}${dubbingDelayMs} ms")
+            Slider(
+                value = dubbingDelayMs.toFloat(),
+                onValueChange = { dubbingDelayMs = (kotlin.math.round(it / 100f) * 100f).toInt().coerceIn(-5000, 5000) },
+                valueRange = -5000f..5000f,
+                steps = 99
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                OutlinedButton(onClick = { dubbingDelayMs = (dubbingDelayMs - 100).coerceAtLeast(-5000) }) { Text("−100 ms") }
+                OutlinedButton(onClick = { dubbingDelayMs = 0 }) { Text("Reset sync") }
+                OutlinedButton(onClick = { dubbingDelayMs = (dubbingDelayMs + 100).coerceAtMost(5000) }) { Text("+100 ms") }
+            }
+            Text("Original video audio is muted while the external Hindi track is active.", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
         }
         if (subtitleUri != null) {
             Text("Subtitle delay (external SRT/VTT): ${subtitleDelayMs} ms")
