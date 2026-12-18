@@ -33,6 +33,7 @@ data class DialogueSegment(
     val sourceText: String = "",
     val translatedText: String = "",
     val speakerId: String? = null,
+    val generatedAudioUri: String? = null,
     val stage: DialogueStage = DialogueStage.DETECTED
 )
 
@@ -50,6 +51,7 @@ enum class DubbingProjectIssue {
     EMPTY_SOURCE_URI,
     EMPTY_TARGET_LANGUAGE,
     EMPTY_SPEAKER_ID,
+    EMPTY_SPEAKER_NAME,
     DUPLICATE_SPEAKER_ID,
     EMPTY_CLONED_VOICE_ID,
     CLONING_WITHOUT_CONSENT,
@@ -74,6 +76,7 @@ object DubbingProjectValidator {
         val speakerIds = mutableSetOf<String>()
         project.speakers.forEach { speaker ->
             if (speaker.id.isBlank()) issues += DubbingProjectIssue.EMPTY_SPEAKER_ID
+            if (speaker.displayName.isBlank()) issues += DubbingProjectIssue.EMPTY_SPEAKER_NAME
             if (!speakerIds.add(speaker.id)) issues += DubbingProjectIssue.DUPLICATE_SPEAKER_ID
             if (speaker.voiceSource == SpeakerVoiceSource.CONSENTED_CLONE) {
                 if (speaker.voiceId.isNullOrBlank()) issues += DubbingProjectIssue.EMPTY_CLONED_VOICE_ID
@@ -99,11 +102,11 @@ object DubbingProjectValidator {
                 issues += DubbingProjectIssue.TRANSLATION_REQUIRED
             }
             if (segment.stage.ordinal >= DialogueStage.VOICE_GENERATED.ordinal &&
-                segment.translatedText.isBlank()) {
+                segment.generatedAudioUri.isNullOrBlank()) {
                 issues += DubbingProjectIssue.GENERATED_VOICE_REQUIRED
             }
             if (segment.stage == DialogueStage.ALIGNED &&
-                segment.translatedText.isBlank()) {
+                segment.generatedAudioUri.isNullOrBlank()) {
                 issues += DubbingProjectIssue.ALIGNMENT_REQUIRES_GENERATED_VOICE
             }
         }
