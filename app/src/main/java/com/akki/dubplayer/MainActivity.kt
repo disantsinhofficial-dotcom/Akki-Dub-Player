@@ -42,6 +42,13 @@ private fun AkkiDubApp() {
         mutableStateOf(libraryPreferences.getString("last_video_uri", null)?.let(Uri::parse))
     }
     var selectedSubtitle by remember { mutableStateOf<Uri?>(null) }
+    val favoritePreferences = remember(context) { context.getSharedPreferences("dub_player_favorites", 0) }
+    val favoriteVideos = remember(favoritePreferences) {
+        mutableStateListOf<String>().apply {
+            addAll(favoritePreferences.getStringSet("video_uris", emptySet()).orEmpty())
+        }
+    }
+    val currentVideoIsFavorite = selectedVideo?.toString()?.let { it in favoriteVideos } == true
     LaunchedEffect(selectedVideo) {
         libraryPreferences.edit().putString("last_video_uri", selectedVideo?.toString()).apply()
     }
@@ -104,6 +111,24 @@ private fun AkkiDubApp() {
                 selectedVideo?.let { uri ->
                     VideoPlayer(videoUri = uri, subtitleUri = selectedSubtitle, externalAudioUri = selectedHindiAudio,
                         onChooseSubtitle = { subtitlePicker.launch(arrayOf("application/x-subrip", "text/vtt", "text/plain")) })
+                    OutlinedButton(
+                        onClick = {
+                            val key = uri.toString()
+                            if (key in favoriteVideos) favoriteVideos.remove(key) else favoriteVideos.add(key)
+                            favoritePreferences.edit().putStringSet("video_uris", favoriteVideos.toSet()).apply()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (currentVideoIsFavorite) "Remove from Watchlist" else "Add to Watchlist") }
+                }
+                if (favoriteVideos.isNotEmpty()) {
+                    Text("My Watchlist", style = MaterialTheme.typography.titleLarge)
+                    favoriteVideos.toList().forEach { savedUri ->
+                        val saved = Uri.parse(savedUri)
+                        ActionTile(saved.lastPathSegment ?: "Saved movie", "Open from Watchlist", Icons.Default.Movie) {
+                            selectedVideo = saved
+                            selectedSubtitle = null
+                        }
+                    }
                 }
                 Text("Dubbing workspace", style = MaterialTheme.typography.titleLarge)
                 ActionTile(
