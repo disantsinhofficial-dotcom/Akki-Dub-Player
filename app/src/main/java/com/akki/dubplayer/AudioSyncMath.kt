@@ -12,6 +12,9 @@ internal object AudioSyncMath {
     fun shouldWaitForDelayedAudio(videoPositionMs: Long, delayMs: Int): Boolean =
         delayMs > 0 && videoPositionMs < delayMs.toLong()
 
+    fun isPastAudioEnd(targetAudioPositionMs: Long, audioDurationMs: Long): Boolean =
+        audioDurationMs >= 0L && targetAudioPositionMs >= audioDurationMs
+
     fun needsCorrection(videoPositionMs: Long, audioPositionMs: Long, delayMs: Int, toleranceMs: Long = 350L): Boolean {
         if (shouldWaitForDelayedAudio(videoPositionMs, delayMs)) return false
         val target = targetAudioPositionMs(videoPositionMs, delayMs)
