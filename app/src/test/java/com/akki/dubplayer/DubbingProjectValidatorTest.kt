@@ -70,6 +70,18 @@ class DubbingProjectValidatorTest {
         assertTrue(DubbingProjectIssue.DUPLICATE_SEGMENT_ID in issues)
     }
 
+    @Test fun generatedAndAlignedStagesRequireAnAudioAsset() {
+        val segment = DialogueSegment(
+            id = "line-2", startMs = 3000, endMs = 4000,
+            sourceText = "I am here.", translatedText = "मैं यहाँ हूँ।",
+            speakerId = "speaker-1", stage = DialogueStage.ALIGNED
+        )
+        val project = validProject().copy(segments = listOf(segment))
+        val issues = DubbingProjectValidator.validate(project)
+        assertTrue(DubbingProjectIssue.GENERATED_VOICE_REQUIRED in issues)
+        assertTrue(DubbingProjectIssue.ALIGNMENT_REQUIRES_GENERATED_VOICE in issues)
+    }
+
     @Test fun validAlignedSegmentMustHaveTranscriptAndTranslation() {
         val segment = DialogueSegment(
             id = "line-2", startMs = 3000, endMs = 4000,
