@@ -122,12 +122,17 @@ fun VideoPlayer(
                     dubbingPlayer.playWhenReady = false
                 } else {
                     val target = AudioSyncMath.targetAudioPositionMs(videoPosition, dubbingDelayMs)
-                    if (dubbingPlayer.playbackState == androidx.media3.common.Player.STATE_READY &&
-                        AudioSyncMath.needsCorrection(videoPosition, dubbingPlayer.currentPosition, dubbingDelayMs)) {
-                        dubbingPlayer.seekTo(target)
+                    val audioDuration = dubbingPlayer.duration
+                    if (AudioSyncMath.isPastAudioEnd(target, audioDuration)) {
+                        dubbingPlayer.playWhenReady = false
+                    } else {
+                        if (dubbingPlayer.playbackState == androidx.media3.common.Player.STATE_READY &&
+                            AudioSyncMath.needsCorrection(videoPosition, dubbingPlayer.currentPosition, dubbingDelayMs)) {
+                            dubbingPlayer.seekTo(target)
+                        }
+                        dubbingPlayer.setPlaybackSpeed(speeds[speedIndex])
+                        dubbingPlayer.playWhenReady = true
                     }
-                    dubbingPlayer.setPlaybackSpeed(speeds[speedIndex])
-                    dubbingPlayer.playWhenReady = true
                 }
             } else {
                 dubbingPlayer.playWhenReady = false
