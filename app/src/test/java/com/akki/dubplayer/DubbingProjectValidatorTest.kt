@@ -74,7 +74,7 @@ class DubbingProjectValidatorTest {
         val segment = DialogueSegment(
             id = "line-2", startMs = 3000, endMs = 4000,
             sourceText = "I am here.", translatedText = "मैं यहाँ हूँ।",
-            speakerId = "speaker-1", stage = DialogueStage.ALIGNED
+            speakerId = "speaker-1", generatedAudioUri = "file:///cache/line-2.wav", stage = DialogueStage.ALIGNED
         )
         val project = validProject().copy(segments = listOf(segment))
         val issues = DubbingProjectValidator.validate(project)
