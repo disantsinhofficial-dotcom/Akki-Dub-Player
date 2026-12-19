@@ -31,7 +31,7 @@ class DialogueTranslationPipelineTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
-    fun rejectsIncompleteTranslationResponse() = runBlocking {
+    fun rejectsIncompleteTranslationResponse(): Unit = runBlocking {
         val engine = FakeTranslationEngine { emptyMap() }
         DialogueTranslationPipeline().translate(
             listOf(TranscribedDialogue(0L, 1_000L, "Hello")), engine
@@ -39,7 +39,7 @@ class DialogueTranslationPipelineTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
-    fun rejectsBlankTranslation() = runBlocking {
+    fun rejectsBlankTranslation(): Unit = runBlocking {
         val engine = FakeTranslationEngine { request ->
             request.segments.associate { it.id to " " }
         }
