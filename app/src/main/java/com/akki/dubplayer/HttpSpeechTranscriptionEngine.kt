@@ -82,7 +82,7 @@ class HttpSpeechTranscriptionEngine(
             } else {
                 connection.errorStream
             }
-            val responseBody = responseStream?.bufferedReader(Charsets.UTF_8)?.use(BufferedReader::readText).orEmpty()
+            val responseBody = responseStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
 
             if (status !in 200..299) {
                 throw SpeechTranscriptionHttpException(
