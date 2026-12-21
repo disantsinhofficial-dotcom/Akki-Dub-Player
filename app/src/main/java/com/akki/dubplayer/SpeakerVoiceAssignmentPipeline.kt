@@ -36,6 +36,7 @@ class SpeakerVoiceAssignmentPipeline {
         dialogue: List<TranslatedDialogue>,
         speakers: List<DubbingSpeaker>,
         availableVoices: List<HindiVoiceProfile>,
+        speakerByDialogueId: Map<String, String>,
         targetLanguageTag: String = "hi-IN"
     ): List<VoiceGenerationRequest> {
         require(dialogue.isNotEmpty()) { "There is no translated dialogue" }
@@ -79,7 +80,8 @@ class SpeakerVoiceAssignmentPipeline {
                 "Dialogue contains invalid ID or timing"
             }
             require(line.translatedText.isNotBlank()) { "Translated dialogue cannot be empty" }
-            val speakerId = lineSpeakerId(line)
+            val speakerId = speakerByDialogueId[line.id]
+                ?: throw IllegalArgumentException("Dialogue ${line.id} has no identified speaker")
             require(speakersById.containsKey(speakerId)) {
                 "Dialogue references an unknown speaker: $speakerId"
             }
@@ -93,9 +95,4 @@ class SpeakerVoiceAssignmentPipeline {
             )
         }
     }
-
-    private fun lineSpeakerId(line: TranslatedDialogue): String =
-        line.speakerId ?: throw IllegalArgumentException(
-            "Dialogue ${line.id} has no identified speaker"
-        )
 }
