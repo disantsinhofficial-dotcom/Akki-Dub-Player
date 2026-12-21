@@ -18,7 +18,18 @@ data class DecodedMovieAudioPcm(
     val samples: ShortArray,
     val sampleRateHz: Int,
     val channelCount: Int
-)
+) {
+    init {
+        require(sampleRateHz in 8_000..192_000) { "Decoded sample rate must be between 8 kHz and 192 kHz" }
+        require(channelCount in 1..2) { "Decoded audio must be mono or stereo" }
+        require(samples.isNotEmpty() && samples.size % channelCount == 0) {
+            "Decoded samples must contain complete non-empty audio frames"
+        }
+    }
+
+    val frameCount: Int get() = samples.size / channelCount
+    val durationMs: Long get() = frameCount.toLong() * 1_000L / sampleRateHz
+}
 
 /**
  * Decodes an unencrypted audio track from a selected media URI to PCM16.
