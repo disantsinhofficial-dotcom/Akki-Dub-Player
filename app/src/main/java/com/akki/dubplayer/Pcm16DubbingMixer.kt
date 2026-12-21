@@ -6,7 +6,9 @@ import kotlin.math.roundToInt
 /** Decoded mono/stereo PCM16 samples for one generated Hindi dialogue. */
 data class DecodedDialoguePcm(
     val dialogueId: String,
-    val samples: ShortArray
+    val samples: ShortArray,
+    val sampleRateHz: Int,
+    val channelCount: Int
 )
 
 /** Interleaved PCM16 output; channel count and sample rate match the input format. */
@@ -45,7 +47,14 @@ object Pcm16DubbingMixer {
         }
 
         val prepared = manifest.clips.map { clip ->
-            val pcm = audioById.getValue(clip.dialogueId).samples
+            val decoded = audioById.getValue(clip.dialogueId)
+            require(decoded.sampleRateHz == sampleRateHz) {
+                "Dialogue sample rate must match the source audio: ${clip.dialogueId}"
+            }
+            require(decoded.channelCount == channelCount) {
+                "Dialogue channel count must match the source audio: ${clip.dialogueId}"
+            }
+            val pcm = decoded.samples
             require(pcm.isNotEmpty() && pcm.size % channelCount == 0) {
                 "Dialogue PCM must contain complete non-empty frames: ${clip.dialogueId}"
             }
