@@ -102,6 +102,21 @@ class Pcm16DubbingMixerTest {
         } catch (_: IllegalArgumentException) { }
     }
 
+    @Test fun rejectsInvalidDialoguePcmAtConstruction() {
+        val invalidRate = runCatching {
+            DecodedDialoguePcm("a", shortArrayOf(1), 0, 1)
+        }
+        val invalidChannels = runCatching {
+            DecodedDialoguePcm("a", shortArrayOf(1, 2, 3), 1000, 2)
+        }
+        val emptySamples = runCatching {
+            DecodedDialoguePcm("a", shortArrayOf(), 1000, 1)
+        }
+        assertEquals(true, invalidRate.isFailure)
+        assertEquals(true, invalidChannels.isFailure)
+        assertEquals(true, emptySamples.isFailure)
+    }
+
     @Test fun rejectsMissingDecodedDialogue() {
         try {
             Pcm16DubbingMixer.mix(
