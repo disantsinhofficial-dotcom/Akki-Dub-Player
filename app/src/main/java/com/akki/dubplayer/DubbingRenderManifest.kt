@@ -61,6 +61,12 @@ object DubbingRenderManifestBuilder {
         val clips = requests.map { request ->
             val response = responseById.getValue(request.dialogueId)
             val fit = fitById.getValue(request.dialogueId)
+            require(fit.fitsWithinLimits) {
+                "Dialogue ${request.dialogueId} exceeds the maximum playback speed of $maxSpeechSpeed"
+            }
+            require(response.audioUri.isNotBlank() && response.durationMs > 0L) {
+                "Generated audio is invalid for dialogue: ${request.dialogueId}"
+            }
             val effectiveDuration = kotlin.math.ceil(
                 response.durationMs.toDouble() / fit.recommendedSpeed.toDouble()
             ).toLong()
@@ -72,7 +78,7 @@ object DubbingRenderManifestBuilder {
                 timelineStartMs = request.startMs,
                 sourceDurationMs = response.durationMs,
                 playbackSpeed = fit.recommendedSpeed,
-                timelineEndMs = request.startMs + effectiveDuration,
+                timelineEndMs = Math.addExact(request.startMs, effectiveDuration),
                 gain = settings.hindiDialogueGain
             )
         }.sortedWith(compareBy<DubbingRenderClip> { it.timelineStartMs }.thenBy { it.dialogueId })
