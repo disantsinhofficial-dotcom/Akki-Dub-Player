@@ -36,4 +36,22 @@ class Pcm16SampleConverterTest {
             Pcm16SampleConverter.convert(byteArrayOf(1, 2), 999)
         }
     }
+
+    @Test fun decodedPcmExposesFrameCountAndDuration() {
+        val decoded = DecodedMovieAudioPcm(ShortArray(48_000), 24_000, 2)
+        assertEquals(24_000, decoded.frameCount)
+        assertEquals(1_000L, decoded.durationMs)
+    }
+
+    @Test fun decodedPcmRejectsIncompleteFrames() {
+        assertThrows(IllegalArgumentException::class.java) {
+            DecodedMovieAudioPcm(shortArrayOf(1, 2, 3), 48_000, 2)
+        }
+    }
+
+    @Test fun decodedPcmRejectsUnsupportedSampleRate() {
+        assertThrows(IllegalArgumentException::class.java) {
+            DecodedMovieAudioPcm(shortArrayOf(1, 2), 4_000, 2)
+        }
+    }
 }
