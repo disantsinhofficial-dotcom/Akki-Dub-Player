@@ -160,7 +160,7 @@ internal object Pcm16SampleConverter {
             val input = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
             ShortArray(input.remaining()) {
                 val value = input.get().let { if (it.isFinite()) it else 0f }.coerceIn(-1f, 1f)
-                (value * Short.MAX_VALUE).toInt().toShort()
+                if (value <= -1f) Short.MIN_VALUE else (value * Short.MAX_VALUE).toInt().toShort()
             }
         }
         AudioFormat.ENCODING_PCM_8BIT -> ShortArray(bytes.size) {
