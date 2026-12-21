@@ -79,7 +79,7 @@ class MovieAudioPcmDecoder(
                                     throw ProtectedAudioTrackException("Encrypted audio cannot be decoded.")
                                 }
                                 codec.queueInputBuffer(inputIndex, 0, size, extractor.sampleTime.coerceAtLeast(0L), 0)
-                                if (!extractor.advance()) inputDone = true
+                                extractor.advance()
                             }
                         }
                     }
