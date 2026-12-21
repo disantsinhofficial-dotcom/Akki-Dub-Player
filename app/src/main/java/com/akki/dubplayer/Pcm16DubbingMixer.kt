@@ -9,7 +9,16 @@ data class DecodedDialoguePcm(
     val samples: ShortArray,
     val sampleRateHz: Int,
     val channelCount: Int
-)
+) {
+    init {
+        require(dialogueId.isNotBlank()) { "Dialogue ID must not be blank" }
+        require(sampleRateHz > 0) { "Dialogue sample rate must be positive" }
+        require(channelCount in 1..2) { "Dialogue audio must be mono or stereo" }
+        require(samples.isNotEmpty() && samples.size % channelCount == 0) {
+            "Dialogue PCM must contain complete non-empty audio frames"
+        }
+    }
+}
 
 /** Interleaved PCM16 output; channel count and sample rate match the input format. */
 data class Pcm16MixResult(
