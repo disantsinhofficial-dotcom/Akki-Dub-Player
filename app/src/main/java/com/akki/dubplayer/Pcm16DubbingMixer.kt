@@ -1,0 +1,124 @@
+package com.akki.dubplayer
+
+import kotlin.math.ceil
+import kotlin.math.roundToInt
+
+/** Decoded mono/stereo PCM16 samples for one generated Hindi dialogue. */
+data class DecodedDialoguePcm(
+    val dialogueId: String,
+    val samples: ShortArray
+)
+
+/** Interleaved PCM16 output; channel count and sample rate match the input format. */
+data class Pcm16MixResult(
+    val samples: ShortArray,
+    val sampleRateHz: Int,
+    val channelCount: Int
+)
+
+/**
+ * CPU PCM mixer for decoded source audio and generated Hindi speech.
+ *
+ * Inputs must already be decoded to signed PCM16 with the same sample rate and
+ * channel count. The Android media layer is responsible for decoding/extracting
+ * source audio and encoding/muxing the rendered result.
+ */
+object Pcm16DubbingMixer {
+    fun mix(
+        originalAudio: ShortArray,
+        sampleRateHz: Int,
+        channelCount: Int,
+        manifest: DubbingRenderManifest,
+        dialogueAudio: List<DecodedDialoguePcm>
+    ): Pcm16MixResult {
+        require(sampleRateHz > 0) { "Sample rate must be positive" }
+        require(channelCount in 1..2) { "Only mono and stereo PCM are supported" }
+        require(originalAudio.size % channelCount == 0) {
+            "Original PCM sample count must align to channel count"
+        }
+        require(dialogueAudio.map { it.dialogueId }.distinct().size == dialogueAudio.size) {
+            "Decoded dialogue IDs must be unique"
+        }
+        val audioById = dialogueAudio.associateBy { it.dialogueId }
+        require(audioById.keys == manifest.clips.map { it.dialogueId }.toSet()) {
+            "Decoded audio must match every render manifest clip exactly"
+        }
+
+        val prepared = manifest.clips.map { clip ->
+            val pcm = audioById.getValue(clip.dialogueId).samples
+            require(pcm.isNotEmpty() && pcm.size % channelCount == 0) {
+                "Dialogue PCM must contain complete non-empty frames: ${clip.dialogueId}"
+            }
+            require(clip.timelineStartMs >= 0L && clip.timelineEndMs > clip.timelineStartMs) {
+                "Dialogue timeline is invalid: ${clip.dialogueId}"
+            }
+            require(clip.playbackSpeed.isFinite() && clip.playbackSpeed >= 1f) {
+                "Dialogue playback speed must be finite and at least 1.0"
+            }
+            require(clip.gain.isFinite() && clip.gain in 0f..2f) {
+                "Dialogue gain must be between 0.0 and 2.0"
+            }
+            val sourceFrames = pcm.size / channelCount
+            val outputFrames = ceil(sourceFrames / clip.playbackSpeed.toDouble()).toLong()
+            val expectedEnd = Math.addExact(
+                clip.timelineStartMs,
+                ceil(outputFrames * 1000.0 / sampleRateHz).toLong()
+            )
+            require(outputFrames > 0L && clip.timelineEndMs >= clip.timelineStartMs) {
+                "Dialogue output duration is invalid: ${clip.dialogueId}"
+            }
+            PreparedClip(clip, pcm, sourceFrames, outputFrames)
+        }
+
+        val originalFrames = originalAudio.size / channelCount
+        val totalFrames = maxOf(
+            originalFrames.toLong(),
+            prepared.maxOfOrNull {
+                Math.addExact(it.clip.timelineStartMs * sampleRateHz / 1000L, it.outputFrames)
+            } ?: 0L
+        )
+        require(totalFrames <= Int.MAX_VALUE / channelCount) { "Rendered PCM is too large for an in-memory mix" }
+        val output = ShortArray(totalFrames.toInt() * channelCount)
+
+        for (frame in 0 until totalFrames.toInt()) {
+            val timeMs = frame.toLong() * 1000L / sampleRateHz
+            val duckGain = manifest.originalAudioDuckingWindows.firstOrNull {
+                timeMs >= it.startMs && timeMs < it.endMs
+            }?.gain ?: manifest.originalAudioBaseGain
+            require(duckGain.isFinite() && duckGain in 0f..2f) {
+                "Original audio mix gain is invalid"
+            }
+
+            for (channel in 0 until channelCount) {
+                val outputIndex = frame * channelCount + channel
+                var mixed = if (frame < originalFrames) {
+                    originalAudio[outputIndex].toDouble() * duckGain
+                } else 0.0
+
+                prepared.forEach { item ->
+                    val startFrame = item.clip.timelineStartMs * sampleRateHz / 1000L
+                    val relativeFrame = frame.toLong() - startFrame
+                    if (relativeFrame >= 0L && relativeFrame < item.outputFrames) {
+                        val sourcePosition = relativeFrame.toDouble() * item.clip.playbackSpeed
+                        val lower = sourcePosition.toInt().coerceAtMost(item.sourceFrames - 1)
+                        val upper = (lower + 1).coerceAtMost(item.sourceFrames - 1)
+                        val fraction = sourcePosition - lower
+                        val lowerSample = item.samples[lower * channelCount + channel].toDouble()
+                        val upperSample = item.samples[upper * channelCount + channel].toDouble()
+                        val interpolated = lowerSample + (upperSample - lowerSample) * fraction
+                        mixed += interpolated * item.clip.gain
+                    }
+                }
+                output[outputIndex] = mixed.roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            }
+        }
+        return Pcm16MixResult(output, sampleRateHz, channelCount)
+    }
+
+    private data class PreparedClip(
+        val clip: DubbingRenderClip,
+        val samples: ShortArray,
+        val sourceFrames: Int,
+        val outputFrames: Long
+    )
+}
