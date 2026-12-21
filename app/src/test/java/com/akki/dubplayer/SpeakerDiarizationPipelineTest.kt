@@ -16,7 +16,7 @@ class SpeakerDiarizationPipelineTest {
     }
 
     @Test
-    fun assignsStableSpeakersWithoutChangingDialogueTimeline() = runBlocking {
+    fun assignsStableSpeakersWithoutChangingDialogueTimeline(): Unit = runBlocking {
         val input = listOf(
             TranscribedDialogue(1_000, 2_000, "Hello"),
             TranscribedDialogue(2_500, 3_500, "How are you?")
@@ -43,7 +43,7 @@ class SpeakerDiarizationPipelineTest {
     }
 
     @Test
-    fun rejectsMissingSpeakerAssignments() = runBlocking {
+    fun rejectsMissingSpeakerAssignments(): Unit = runBlocking {
         val input = listOf(TranscribedDialogue(0, 1_000, "Hello"))
         val engine = FakeEngine(SpeakerDiarizationResponse(emptyList()))
 
@@ -53,7 +53,7 @@ class SpeakerDiarizationPipelineTest {
     }
 
     @Test
-    fun rejectsDuplicateSpeakerAssignments() = runBlocking {
+    fun rejectsDuplicateSpeakerAssignments(): Unit = runBlocking {
         val input = listOf(TranscribedDialogue(0, 1_000, "Hello"))
         val engine = FakeEngine(
             SpeakerDiarizationResponse(
@@ -70,7 +70,7 @@ class SpeakerDiarizationPipelineTest {
     }
 
     @Test
-    fun rejectsInvalidConfidence() {
+    fun rejectsInvalidConfidence(): Unit {
         assertThrows(IllegalArgumentException::class.java) {
             SpeakerAssignment("segment-0", "speaker-a", 1.5f)
         }
