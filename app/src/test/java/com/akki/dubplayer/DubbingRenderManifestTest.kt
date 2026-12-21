@@ -55,9 +55,13 @@ class DubbingRenderManifestTest {
                 duckedOriginalAudioGain = 0.15f
             )
         )
-        assertEquals(1, manifest.originalAudioDuckingWindows.size)
-        assertEquals(0L, manifest.originalAudioDuckingWindows.single().startMs)
-        assertEquals(1000L, manifest.originalAudioDuckingWindows.single().endMs)
+        // The first rendered clip ends at 1000ms and the second starts at 1200ms;
+        // the 200ms gap must remain unducked.
+        assertEquals(2, manifest.originalAudioDuckingWindows.size)
+        assertEquals(0L, manifest.originalAudioDuckingWindows[0].startMs)
+        assertEquals(1000L, manifest.originalAudioDuckingWindows[0].endMs)
+        assertEquals(1200L, manifest.originalAudioDuckingWindows[1].startMs)
+        assertEquals(2100L, manifest.originalAudioDuckingWindows[1].endMs)
     }
 
     @Test fun rejectsDialogueWithUnknownSpeaker() {
@@ -87,7 +91,8 @@ class DubbingRenderManifestTest {
             DubbingRenderManifestBuilder.build(
                 project(),
                 requests = listOf(request("a", 0, 1000)),
-                generated = listOf(audio("a", 1500))
+                generated = listOf(audio("a", 1500)),
+                maxSpeechSpeed = 1.25f
             )
             fail("Expected excessive speed requirement to be rejected")
         } catch (_: IllegalArgumentException) { }
