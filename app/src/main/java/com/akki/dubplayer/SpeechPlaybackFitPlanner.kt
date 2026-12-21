@@ -39,13 +39,14 @@ object SpeechPlaybackFitPlanner {
             val slotMs = slotEnd - request.startMs
             require(slotMs > 0) { "Dialogue has no available playback slot: ${request.dialogueId}" }
             val duration = byId.getValue(request.dialogueId).durationMs
-            val speed = duration.toFloat() / slotMs.toFloat()
+            // Never slow dialogue below normal speed; short clips simply finish early.
+            val requiredSpeed = maxOf(1f, duration.toFloat() / slotMs.toFloat())
             SpeechPlaybackFit(
                 dialogueId = request.dialogueId,
                 sourceDurationMs = duration,
                 availableSlotMs = slotMs,
-                recommendedSpeed = speed.coerceAtMost(maxSpeed),
-                fitsWithinLimits = speed <= maxSpeed
+                recommendedSpeed = requiredSpeed.coerceAtMost(maxSpeed),
+                fitsWithinLimits = requiredSpeed <= maxSpeed
             )
         }
     }
