@@ -14,7 +14,7 @@ class Pcm16WavWriterTest {
         )
         val bytes = output.toByteArray()
         assertEquals("RIFF", String(bytes, 0, 4, Charsets.US_ASCII))
-        assertEquals(36, littleEndianInt(bytes, 4))
+        assertEquals(40, littleEndianInt(bytes, 4))
         assertEquals("WAVE", String(bytes, 8, 4, Charsets.US_ASCII))
         assertEquals("fmt ", String(bytes, 12, 4, Charsets.US_ASCII))
         assertEquals(8_000, littleEndianInt(bytes, 24))
@@ -23,11 +23,11 @@ class Pcm16WavWriterTest {
         assertEquals(16, bytes[34].toInt() and 0xFF)
         assertEquals("data", String(bytes, 36, 4, Charsets.US_ASCII))
         assertEquals(4, littleEndianInt(bytes, 40))
-        assertEquals(44, bytes.size)
-        assertEquals(0x34, bytes[44 - 4].toInt() and 0xFF)
-        assertEquals(0x12, bytes[44 - 3].toInt() and 0xFF)
-        assertEquals(0xFE, bytes[44 - 2].toInt() and 0xFF)
-        assertEquals(0xFF, bytes[44 - 1].toInt() and 0xFF)
+        assertEquals(48, bytes.size)
+        assertEquals(0x34, bytes[44].toInt() and 0xFF)
+        assertEquals(0x12, bytes[45].toInt() and 0xFF)
+        assertEquals(0xFE, bytes[46].toInt() and 0xFF)
+        assertEquals(0xFF, bytes[47].toInt() and 0xFF)
     }
 
     @Test fun writesStereoFormatAndCorrectByteRate() {
