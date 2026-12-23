@@ -82,6 +82,8 @@ class AndroidMp4Muxer {
             var audioDone = false
             var videoSamples = 0L
             var audioSamples = 0L
+            var lastVideoPtsUs = -1L
+            var lastAudioPtsUs = -1L
 
             while (!videoDone || !audioDone) {
                 // MediaExtractor/MediaMuxer calls are blocking; check cancellation between samples.
@@ -99,8 +101,9 @@ class AndroidMp4Muxer {
                         muxTrackIndex = muxVideoIndex,
                         buffer = videoBuffer,
                         info = videoInfo,
-                        trackLabel = "video"
-                    )
+                        trackLabel = "video",
+                        previousPresentationTimeUs = lastVideoPtsUs
+                    ).also { if (it.second >= 0L) lastVideoPtsUs = it.second }
                     videoDone = videoExtractor.sampleTrackIndex < 0
                 } else {
                     audioSamples += writeNextSample(
@@ -109,8 +112,9 @@ class AndroidMp4Muxer {
                         muxTrackIndex = muxAudioIndex,
                         buffer = audioBuffer,
                         info = audioInfo,
-                        trackLabel = "Hindi audio"
-                    )
+                        trackLabel = "Hindi audio",
+                        previousPresentationTimeUs = lastAudioPtsUs
+                    ).also { if (it.second >= 0L) lastAudioPtsUs = it.second }
                     audioDone = audioExtractor.sampleTrackIndex < 0
                 }
             }
@@ -141,21 +145,25 @@ class AndroidMp4Muxer {
         buffer: ByteBuffer,
         info: MediaCodec.BufferInfo,
         trackLabel: String
-    ): Long {
+        previousPresentationTimeUs: Long
+    ): Pair<Long, Long> {
         val size = extractor.sampleSize
-        if (size < 0L) return 0L
+        if (size < 0L) return 0L to -1L
         require(size <= MAX_SAMPLE_BUFFER_BYTES.toLong()) {
             "$trackLabel sample exceeds the supported muxer buffer size."
         }
         buffer.clear()
         val read = extractor.readSampleData(buffer, 0)
-        if (read < 0) return 0L
+        if (read < 0) throw IOException("Could not read the next $trackLabel sample.")
         require((extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED) == 0) {
             "Encrypted $trackLabel samples cannot be muxed."
         }
         val presentationTimeUs = extractor.sampleTime
         require(presentationTimeUs >= 0L) {
             "$trackLabel contains a sample with a negative presentation timestamp."
+        }
+        require(presentationTimeUs >= previousPresentationTimeUs) {
+            "$trackLabel sample timestamps are not in nondecreasing order."
         }
         info.set(
             0,
@@ -168,7 +176,7 @@ class AndroidMp4Muxer {
         buffer.limit(read)
         muxer.writeSampleData(muxTrackIndex, buffer, info)
         extractor.advance()
-        return 1L
+        return 1L to presentationTimeUs
     }
 
     companion object {
