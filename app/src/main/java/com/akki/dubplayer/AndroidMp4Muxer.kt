@@ -82,8 +82,8 @@ class AndroidMp4Muxer {
             var audioDone = false
             var videoSamples = 0L
             var audioSamples = 0L
-            var lastVideoPtsUs = -1L
-            var lastAudioPtsUs = -1L
+            val videoTimestampValidator = TrackTimestampValidator("video")
+            val audioTimestampValidator = TrackTimestampValidator("Hindi audio")
 
             while (!videoDone || !audioDone) {
                 // MediaExtractor/MediaMuxer calls are blocking; check cancellation between samples.
@@ -102,10 +102,9 @@ class AndroidMp4Muxer {
                         buffer = videoBuffer,
                         info = videoInfo,
                         trackLabel = "video",
-                        previousPresentationTimeUs = lastVideoPtsUs
+                        timestampValidator = videoTimestampValidator
                     )
                     videoSamples += written.first
-                    if (written.second >= 0L) lastVideoPtsUs = written.second
                     videoDone = videoExtractor.sampleTrackIndex < 0
                 } else {
                     val written = writeNextSample(
@@ -115,10 +114,9 @@ class AndroidMp4Muxer {
                         buffer = audioBuffer,
                         info = audioInfo,
                         trackLabel = "Hindi audio",
-                        previousPresentationTimeUs = lastAudioPtsUs
+                        timestampValidator = audioTimestampValidator
                     )
                     audioSamples += written.first
-                    if (written.second >= 0L) lastAudioPtsUs = written.second
                     audioDone = audioExtractor.sampleTrackIndex < 0
                 }
             }
@@ -149,10 +147,10 @@ class AndroidMp4Muxer {
         buffer: ByteBuffer,
         info: MediaCodec.BufferInfo,
         trackLabel: String,
-        previousPresentationTimeUs: Long
-    ): Pair<Long, Long> {
+        timestampValidator: TrackTimestampValidator
+    ): Long {
         val size = extractor.sampleSize
-        if (size < 0L) return 0L to -1L
+        if (size < 0L) return 0L
         require(size <= MAX_SAMPLE_BUFFER_BYTES.toLong()) {
             "$trackLabel sample exceeds the supported muxer buffer size."
         }
@@ -162,13 +160,7 @@ class AndroidMp4Muxer {
         require((extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED) == 0) {
             "Encrypted $trackLabel samples cannot be muxed."
         }
-        val presentationTimeUs = extractor.sampleTime
-        require(presentationTimeUs >= 0L) {
-            "$trackLabel contains a sample with a negative presentation timestamp."
-        }
-        require(presentationTimeUs >= previousPresentationTimeUs) {
-            "$trackLabel sample timestamps are not in nondecreasing order."
-        }
+        val presentationTimeUs = timestampValidator.accept(extractor.sampleTime)
         info.set(
             0,
             read,
@@ -180,7 +172,7 @@ class AndroidMp4Muxer {
         buffer.limit(read)
         muxer.writeSampleData(muxTrackIndex, buffer, info)
         extractor.advance()
-        return 1L to presentationTimeUs
+        return 1L
     }
 
     companion object {
