@@ -104,7 +104,7 @@ class AndroidMp4Muxer {
                         trackLabel = "video",
                         timestampValidator = videoTimestampValidator
                     )
-                    videoSamples += written.first
+                    videoSamples += written
                     videoDone = videoExtractor.sampleTrackIndex < 0
                 } else {
                     val written = writeNextSample(
@@ -116,7 +116,7 @@ class AndroidMp4Muxer {
                         trackLabel = "Hindi audio",
                         timestampValidator = audioTimestampValidator
                     )
-                    audioSamples += written.first
+                    audioSamples += written
                     audioDone = audioExtractor.sampleTrackIndex < 0
                 }
             }
