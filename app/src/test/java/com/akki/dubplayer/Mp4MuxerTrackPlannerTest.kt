@@ -31,11 +31,16 @@ class Mp4MuxerTrackPlannerTest {
         assertEquals(0L, plan.audioTimestampOffsetUs)
     }
 
-    @Test fun rejectsMissingVideoTrack() {
-        val result = runCatching {
+    @Test fun rejectsMissingOrAmbiguousVideoTrack() {
+        assertTrue(runCatching {
             Mp4MuxerTrackPlanner.plan(emptyList(), listOf(aac))
-        }
-        assertTrue(result.isFailure)
+        }.isFailure)
+        assertTrue(runCatching {
+            Mp4MuxerTrackPlanner.plan(
+                listOf(video, video.copy(trackIndex = 3)),
+                listOf(aac)
+            )
+        }.isFailure)
     }
 
     @Test fun rejectsMissingOrAmbiguousAacTrack() {
