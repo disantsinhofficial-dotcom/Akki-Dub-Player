@@ -95,7 +95,7 @@ class AndroidMp4Muxer {
                 }
 
                 if (writeVideoNext) {
-                    videoSamples += writeNextSample(
+                    val written = writeNextSample(
                         extractor = videoExtractor,
                         muxer = muxer,
                         muxTrackIndex = muxVideoIndex,
@@ -103,10 +103,12 @@ class AndroidMp4Muxer {
                         info = videoInfo,
                         trackLabel = "video",
                         previousPresentationTimeUs = lastVideoPtsUs
-                    ).also { if (it.second >= 0L) lastVideoPtsUs = it.second }
+                    )
+                    videoSamples += written.first
+                    if (written.second >= 0L) lastVideoPtsUs = written.second
                     videoDone = videoExtractor.sampleTrackIndex < 0
                 } else {
-                    audioSamples += writeNextSample(
+                    val written = writeNextSample(
                         extractor = audioExtractor,
                         muxer = muxer,
                         muxTrackIndex = muxAudioIndex,
@@ -114,7 +116,9 @@ class AndroidMp4Muxer {
                         info = audioInfo,
                         trackLabel = "Hindi audio",
                         previousPresentationTimeUs = lastAudioPtsUs
-                    ).also { if (it.second >= 0L) lastAudioPtsUs = it.second }
+                    )
+                    audioSamples += written.first
+                    if (written.second >= 0L) lastAudioPtsUs = written.second
                     audioDone = audioExtractor.sampleTrackIndex < 0
                 }
             }
@@ -144,7 +148,7 @@ class AndroidMp4Muxer {
         muxTrackIndex: Int,
         buffer: ByteBuffer,
         info: MediaCodec.BufferInfo,
-        trackLabel: String
+        trackLabel: String,
         previousPresentationTimeUs: Long
     ): Pair<Long, Long> {
         val size = extractor.sampleSize
