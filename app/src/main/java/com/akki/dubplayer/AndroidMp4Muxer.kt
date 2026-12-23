@@ -37,10 +37,20 @@ class AndroidMp4Muxer {
             videoExtractor.setDataSource(context.applicationContext, sourceVideoUri, null)
             audioExtractor.setDataSource(context.applicationContext, hindiAacUri, null)
 
-            val videoIndex = findTrack(videoExtractor, "video/")
-            require(videoIndex >= 0) { "The selected movie has no video track." }
-            val audioIndex = findTrack(audioExtractor, Mp4MuxerTrackPlanner.AAC_LC_MIME)
-            require(audioIndex >= 0) { "The Hindi audio file must contain an AAC-LC track." }
+            val videoIndex = UniqueTrackIndexSelector.select(
+                trackCount = videoExtractor.trackCount,
+                mimeAt = { index ->
+                    videoExtractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME)
+                },
+                matches = { it.startsWith("video/") }
+            )
+            val audioIndex = UniqueTrackIndexSelector.select(
+                trackCount = audioExtractor.trackCount,
+                mimeAt = { index ->
+                    audioExtractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME)
+                },
+                matches = { it == Mp4MuxerTrackPlanner.AAC_LC_MIME }
+            )
 
             val videoFormat = videoExtractor.getTrackFormat(videoIndex)
             val audioFormat = audioExtractor.getTrackFormat(audioIndex)
@@ -116,16 +126,6 @@ class AndroidMp4Muxer {
         }
     }
 
-    private fun findTrack(extractor: MediaExtractor, mimePrefixOrExact: String): Int {
-        for (index in 0 until extractor.trackCount) {
-            val mime = extractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME) ?: continue
-            if (if (mimePrefixOrExact.endsWith("/")) mime.startsWith(mimePrefixOrExact)
-                else mime == mimePrefixOrExact
-            ) return index
-        }
-        return -1
-    }
-
     private fun writeNextSample(
         extractor: MediaExtractor,
         muxer: MediaMuxer,
@@ -145,10 +145,14 @@ class AndroidMp4Muxer {
         require((extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED) == 0) {
             "Encrypted $trackLabel samples cannot be muxed."
         }
+        val presentationTimeUs = extractor.sampleTime
+        require(presentationTimeUs >= 0L) {
+            "$trackLabel contains a sample with a negative presentation timestamp."
+        }
         info.set(
             0,
             read,
-            extractor.sampleTime.coerceAtLeast(0L),
+            presentationTimeUs,
             if ((extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0)
                 MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
         )
