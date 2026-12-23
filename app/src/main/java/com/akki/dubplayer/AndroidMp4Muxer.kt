@@ -8,6 +8,8 @@ import android.media.MediaMuxer
 import android.net.Uri
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -82,6 +84,8 @@ class AndroidMp4Muxer {
             var audioSamples = 0L
 
             while (!videoDone || !audioDone) {
+                // MediaExtractor/MediaMuxer calls are blocking; check cancellation between samples.
+                currentCoroutineContext().ensureActive()
                 val writeVideoNext = when {
                     videoDone -> false
                     audioDone -> true
