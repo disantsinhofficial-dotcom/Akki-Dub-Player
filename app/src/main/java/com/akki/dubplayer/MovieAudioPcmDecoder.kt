@@ -6,7 +6,10 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -75,6 +78,7 @@ class MovieAudioPcmDecoder(
                 var pcmEncoding = AudioFormat.ENCODING_PCM_16BIT
 
                 while (!outputDone) {
+                    currentCoroutineContext().ensureActive()
                     if (!inputDone) {
                         val inputIndex = codec.dequeueInputBuffer(TIMEOUT_US)
                         if (inputIndex >= 0) {
@@ -136,6 +140,8 @@ class MovieAudioPcmDecoder(
                 val samples = ShortArray(shortBuffer.remaining())
                 shortBuffer.get(samples)
                 DecodedMovieAudioPcm(samples, sampleRate, channels)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: AudioExtractionException) {
                 throw error
             } catch (error: AudioDecodingException) {
