@@ -6,6 +6,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.net.Uri
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -114,6 +115,9 @@ class AndroidMp4Muxer {
                 "Muxing requires non-empty video and Hindi audio tracks."
             }
             Mp4MuxResult(videoSamples, audioSamples)
+        } catch (cancelled: CancellationException) {
+            // Preserve structured-concurrency cancellation; do not turn it into an I/O error.
+            throw cancelled
         } catch (error: Exception) {
             if (error is IOException || error is IllegalArgumentException) throw error
             throw IOException("Could not mux the selected movie and Hindi audio.", error)
