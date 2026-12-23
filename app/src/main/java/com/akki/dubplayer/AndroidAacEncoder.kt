@@ -136,7 +136,9 @@ class AndroidAacEncoder {
                                 val info = MediaCodec.BufferInfo().apply {
                                     set(0, bufferInfo.size, bufferInfo.presentationTimeUs, 0)
                                 }
-                                muxer.writeSampleData(muxTrackIndex, sample, info)
+                                val activeMuxer = muxer
+                                    ?: throw IOException("AAC output muxer is unavailable.")
+                                activeMuxer.writeSampleData(muxTrackIndex, sample, info)
                                 encodedSamples++
                             }
                         }
