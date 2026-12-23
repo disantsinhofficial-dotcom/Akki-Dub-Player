@@ -23,6 +23,20 @@ class UniqueTrackIndexSelectorTest {
         }.isFailure)
     }
 
+    @Test fun selectsVideoPrefixAndExactAacMime() {
+        val tracks = listOf("audio/opus", "video/hevc", "audio/mp4a-latm")
+        assertEquals(
+            1,
+            UniqueTrackIndexSelector.select(tracks.size, tracks::get) { it.startsWith("video/") }
+        )
+        assertEquals(
+            2,
+            UniqueTrackIndexSelector.select(tracks.size, tracks::get) {
+                it == Mp4MuxerTrackPlanner.AAC_LC_MIME
+            }
+        )
+    }
+
     @Test fun rejectsNegativeTrackCount() {
         assertTrue(runCatching {
             UniqueTrackIndexSelector.select(-1, { null }) { true }
