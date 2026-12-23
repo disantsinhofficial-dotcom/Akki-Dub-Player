@@ -44,8 +44,6 @@ class AndroidMp4Muxer {
 
             val videoFormat = videoExtractor.getTrackFormat(videoIndex)
             val audioFormat = audioExtractor.getTrackFormat(audioIndex)
-            validateUnencrypted(videoFormat, "video")
-            validateUnencrypted(audioFormat, "Hindi audio")
             val sampleRate = audioFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             val channels = audioFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
             require(sampleRate in 8_000..96_000) { "Hindi AAC sample rate is unsupported." }
@@ -126,12 +124,6 @@ class AndroidMp4Muxer {
             ) return index
         }
         return -1
-    }
-
-    private fun validateUnencrypted(format: MediaFormat, label: String) {
-        require(!format.containsKey(MediaFormat.KEY_IS_ENCRYPTED) ||
-            format.getInteger(MediaFormat.KEY_IS_ENCRYPTED) == 0
-        ) { "Encrypted $label tracks cannot be muxed." }
     }
 
     private fun writeNextSample(
