@@ -27,8 +27,12 @@ object Mp4MuxerTrackPlanner {
         sourceTracks: List<MuxerTrackDescriptor>,
         encodedHindiAudioTracks: List<MuxerTrackDescriptor>
     ): Mp4MuxerTrackPlan {
-        val video = sourceTracks.firstOrNull { it.mimeType.startsWith("video/") }
-            ?: throw IllegalArgumentException("Source movie has no video track")
+        val videoPosition = UniqueTrackIndexSelector.select(
+            trackCount = sourceTracks.size,
+            mimeAt = { index -> sourceTracks[index].mimeType },
+            matches = { it.startsWith("video/") }
+        )
+        val video = sourceTracks[videoPosition]
         require(!video.encrypted) { "Encrypted video tracks cannot be muxed" }
         require(video.trackIndex >= 0) { "Video track index is invalid" }
 
