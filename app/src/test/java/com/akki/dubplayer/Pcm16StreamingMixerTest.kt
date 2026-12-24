@@ -16,7 +16,7 @@ class Pcm16StreamingMixerTest {
 
     @Test fun chunkedOutputMatchesExistingMixerAcrossChunkBoundaries() = runBlocking {
         val source = shortArrayOf(1000, 1000, 1000, 1000, 1000, 1000)
-        val clips = listOf(clip("a", start = 1, end = 5, speed = 2f))
+        val clips = listOf(clip("a", start = 1, end = 3, speed = 2f))
         val manifest = manifest(clips, baseGain = 0.8f,
             ducking = listOf(OriginalAudioDuckingWindow(2, 4, 0.25f)))
         val dialogue = listOf(DecodedDialoguePcm("a", shortArrayOf(500, 1000, 1500, 2000), 1000, 1))
@@ -43,11 +43,11 @@ class Pcm16StreamingMixerTest {
     }
 
     @Test fun emitsSilenceAfterSourceEndsWhenDialogueExtendsTimeline() = runBlocking {
-        val dialogue = listOf(DecodedDialoguePcm("a", shortArrayOf(7, 8, 9), 8000, 1))
+        val dialogue = listOf(DecodedDialoguePcm("a", shortArrayOf(7, 8, 9), 1000, 1))
         val chunks = mutableListOf<Pcm16AudioChunk>()
         val frames = Pcm16StreamingMixer.mixToChunks(
             originalFrameCount = 1,
-            sampleRateHz = 8000,
+            sampleRateHz = 1000,
             channelCount = 1,
             manifest = manifest(listOf(clip("a", start = 1, end = 4))),
             dialogueAudio = dialogue,
@@ -63,7 +63,7 @@ class Pcm16StreamingMixerTest {
         val failure = runCatching {
             Pcm16StreamingMixer.mixToChunks(
                 originalFrameCount = 2,
-                sampleRateHz = 8000,
+                sampleRateHz = 1000,
                 channelCount = 1,
                 manifest = manifest(emptyList()),
                 dialogueAudio = emptyList(),
