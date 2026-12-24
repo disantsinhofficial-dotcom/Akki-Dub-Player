@@ -40,8 +40,10 @@ object Pcm16DubbingMixer {
         sampleRateHz: Int,
         channelCount: Int,
         manifest: DubbingRenderManifest,
-        dialogueAudio: List<DecodedDialoguePcm>
+        dialogueAudio: List<DecodedDialoguePcm>,
+        maxOutputBytes: Long = DEFAULT_MAX_OUTPUT_BYTES
     ): Pcm16MixResult {
+        require(maxOutputBytes > 0L) { "Rendered PCM memory limit must be positive" }
         require(sampleRateHz > 0) { "Sample rate must be positive" }
         require(channelCount in 1..2) { "Only mono and stereo PCM are supported" }
         require(originalAudio.size % channelCount == 0) {
@@ -96,6 +98,10 @@ object Pcm16DubbingMixer {
             } ?: 0L
         )
         require(totalFrames <= Int.MAX_VALUE / channelCount) { "Rendered PCM is too large for an in-memory mix" }
+        val outputBytes = Math.multiplyExact(Math.multiplyExact(totalFrames, channelCount.toLong()), 2L)
+        require(outputBytes <= maxOutputBytes) {
+            "Rendered PCM requires $outputBytes bytes, exceeding the configured memory limit of $maxOutputBytes bytes"
+        }
         val output = ShortArray(totalFrames.toInt() * channelCount)
 
         for (frame in 0 until totalFrames.toInt()) {
@@ -132,6 +138,8 @@ object Pcm16DubbingMixer {
         }
         return Pcm16MixResult(output, sampleRateHz, channelCount)
     }
+
+    private const val DEFAULT_MAX_OUTPUT_BYTES = 256L * 1024L * 1024L
 
     private data class PreparedClip(
         val clip: DubbingRenderClip,
