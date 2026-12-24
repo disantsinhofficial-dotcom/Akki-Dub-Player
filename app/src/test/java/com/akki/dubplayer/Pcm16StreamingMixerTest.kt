@@ -90,4 +90,66 @@ class Pcm16StreamingMixerTest {
         }
         assertEquals(true, failure.isFailure)
     }
+    @Test fun fileBackedChunkMixMatchesDecodedArrayMixer() = runBlocking {
+        val directory = createTempDir()
+        val originalStore = Pcm16FileStore.create(directory, 1000, 1)
+        val dialogueStore = Pcm16FileStore.create(directory, 1000, 1)
+        try {
+            val source = shortArrayOf(1000, 1000, 1000, 1000, 1000, 1000)
+            val dialogueSamples = shortArrayOf(500, 1000, 1500, 2000)
+            originalStore.append(source.copyOfRange(0, 3))
+            originalStore.append(source.copyOfRange(3, 6))
+            dialogueStore.append(dialogueSamples.copyOfRange(0, 2))
+            dialogueStore.append(dialogueSamples.copyOfRange(2, 4))
+            val renderManifest = manifest(
+                listOf(clip("a", start = 1, end = 3, speed = 2f)),
+                baseGain = 0.8f,
+                ducking = listOf(OriginalAudioDuckingWindow(2, 4, 0.25f))
+            )
+            val expected = Pcm16DubbingMixer.mix(
+                source, 1000, 1, renderManifest,
+                listOf(DecodedDialoguePcm("a", dialogueSamples, 1000, 1))
+            )
+            val chunks = mutableListOf<Pcm16AudioChunk>()
+            val frames = Pcm16StreamingMixer.mixFileStoresToChunks(
+                original = originalStore,
+                manifest = renderManifest,
+                dialogueStores = mapOf("a" to dialogueStore),
+                chunkFrames = 2,
+                emit = { chunks += it }
+            )
+            assertEquals(expected.samples.toList(), chunks.flatMap { it.samples.toList() })
+            assertEquals(expected.samples.size.toLong(), frames)
+            assertEquals(listOf(2, 2, 2), chunks.map { it.frameCount })
+        } finally {
+            originalStore.delete()
+            dialogueStore.delete()
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun fileBackedMixerAddsSilenceAfterSourceEnds() = runBlocking {
+        val directory = createTempDir()
+        val originalStore = Pcm16FileStore.create(directory, 1000, 1)
+        val dialogueStore = Pcm16FileStore.create(directory, 1000, 1)
+        try {
+            originalStore.append(shortArrayOf(100))
+            dialogueStore.append(shortArrayOf(7, 8, 9))
+            val chunks = mutableListOf<Pcm16AudioChunk>()
+            val frames = Pcm16StreamingMixer.mixFileStoresToChunks(
+                original = originalStore,
+                manifest = manifest(listOf(clip("a", start = 1, end = 4))),
+                dialogueStores = mapOf("a" to dialogueStore),
+                chunkFrames = 2,
+                emit = { chunks += it }
+            )
+            assertEquals(4L, frames)
+            assertEquals(listOf(100, 7, 8, 9), chunks.flatMap { it.samples.toList() }.map { it.toInt() })
+        } finally {
+            originalStore.delete()
+            dialogueStore.delete()
+            directory.deleteRecursively()
+        }
+    }
+
 }
