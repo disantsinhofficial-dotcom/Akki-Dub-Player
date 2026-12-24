@@ -117,6 +117,30 @@ class Pcm16DubbingMixerTest {
         assertEquals(true, emptySamples.isFailure)
     }
 
+    @Test fun rejectsMixWhenOutputWouldExceedMemoryBudget() {
+        val failure = runCatching {
+            Pcm16DubbingMixer.mix(
+                shortArrayOf(1000, 1000, 1000, 1000), 1000, 1,
+                manifest(emptyList()),
+                emptyList(),
+                maxOutputBytes = 4L
+            )
+        }
+        assertEquals(true, failure.isFailure)
+    }
+
+    @Test fun rejectsNonPositiveOutputMemoryBudget() {
+        val failure = runCatching {
+            Pcm16DubbingMixer.mix(
+                shortArrayOf(1000), 1000, 1,
+                manifest(emptyList()),
+                emptyList(),
+                maxOutputBytes = 0L
+            )
+        }
+        assertEquals(true, failure.isFailure)
+    }
+
     @Test fun rejectsMissingDecodedDialogue() {
         try {
             Pcm16DubbingMixer.mix(
