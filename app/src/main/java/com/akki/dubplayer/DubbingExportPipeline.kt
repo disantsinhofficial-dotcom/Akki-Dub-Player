@@ -15,6 +15,49 @@ class DubbingExportPipeline(
     private val aacEncoder: AndroidAacEncoder = AndroidAacEncoder(),
     private val mp4Muxer: AndroidMp4Muxer = AndroidMp4Muxer()
 ) {
+
+    /**
+     * Streaming export path. PCM chunks are pushed into the bounded AAC
+     * encoder and the resulting temporary AAC is muxed with the source video.
+     */
+    suspend fun exportStreaming(
+        context: Context,
+        request: DubbingExportRequest,
+        sampleRateHz: Int,
+        channelCount: Int,
+        totalFrames: Long,
+        producePcmChunks: suspend (suspend (Pcm16AudioChunk) -> Unit) -> Unit
+    ): DubbingExportResult {
+        val sourceVideo = Uri.parse(request.sourceVideoUri)
+        val intermediateAac = Uri.parse(request.intermediateAacUri)
+        val outputMp4 = Uri.parse(request.outputMp4Uri)
+        try {
+            currentCoroutineContext().ensureActive()
+            val audioResult = aacEncoder.encodeChunks(
+                context = context,
+                sampleRateHz = sampleRateHz,
+                channelCount = channelCount,
+                totalFrames = totalFrames,
+                outputM4aUri = intermediateAac,
+                produce = producePcmChunks
+            )
+            currentCoroutineContext().ensureActive()
+            val muxResult = mp4Muxer.mux(
+                context = context,
+                sourceVideoUri = sourceVideo,
+                hindiAacUri = intermediateAac,
+                outputMp4Uri = outputMp4
+            )
+            return DubbingExportResult(audioResult, muxResult)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } finally {
+            runCatching {
+                context.applicationContext.contentResolver.delete(intermediateAac, null, null)
+            }
+        }
+    }
+
     suspend fun export(
         context: Context,
         request: DubbingExportRequest,
