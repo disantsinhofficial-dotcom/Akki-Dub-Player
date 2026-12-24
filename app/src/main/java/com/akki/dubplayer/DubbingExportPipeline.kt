@@ -33,27 +33,36 @@ class DubbingExportPipeline(
         chunkFrames: Int = Pcm16StreamingMixer.DEFAULT_CHUNK_FRAMES,
         readOriginal: suspend (startFrame: Long, frameCount: Int) -> ShortArray
     ): DubbingExportResult {
-        var mixedFrames = 0L
+        require(dialogueAudio.map { it.dialogueId }.distinct().size == dialogueAudio.size) {
+            "Decoded dialogue IDs must be unique."
+        }
+        val audioById = dialogueAudio.associateBy { it.dialogueId }
+        require(audioById.keys == manifest.clips.map { it.dialogueId }.toSet()) {
+            "Decoded dialogue audio must match the render manifest."
+        }
+        val totalFrames = maxOf(
+            originalFrameCount,
+            manifest.clips.maxOfOrNull { clip ->
+                val decoded = audioById.getValue(clip.dialogueId)
+                require(decoded.sampleRateHz == sampleRateHz && decoded.channelCount == channelCount) {
+                    "Decoded dialogue format must match the streaming output."
+                }
+                val sourceFrames = decoded.samples.size / channelCount
+                val outputFrames = kotlin.math.ceil(
+                    sourceFrames.toDouble() / clip.playbackSpeed.toDouble()
+                ).toLong()
+                val startFrame = Math.multiplyExact(clip.timelineStartMs, sampleRateHz.toLong()) / 1_000L
+                Math.addExact(startFrame, outputFrames)
+            } ?: 0L
+        )
         return exportStreaming(
             context = context,
             request = request,
             sampleRateHz = sampleRateHz,
             channelCount = channelCount,
-            totalFrames = maxOf(
-                originalFrameCount,
-                manifest.clips.maxOfOrNull { clip ->
-                    val durationFrames = kotlin.math.ceil(
-                        clip.sourceDurationMs.toDouble() * sampleRateHz /
-                            1_000.0 / clip.playbackSpeed.toDouble()
-                    ).toLong()
-                    Math.addExact(
-                        Math.multiplyExact(clip.timelineStartMs, sampleRateHz.toLong()) / 1_000L,
-                        durationFrames
-                    )
-                } ?: 0L
-            )
+            totalFrames = totalFrames
         ) { emit ->
-            mixedFrames = Pcm16StreamingMixer.mixToChunks(
+            Pcm16StreamingMixer.mixToChunks(
                 originalFrameCount = originalFrameCount,
                 sampleRateHz = sampleRateHz,
                 channelCount = channelCount,
@@ -63,7 +72,6 @@ class DubbingExportPipeline(
                 readOriginal = readOriginal,
                 emit = emit
             )
-            check(mixedFrames > 0L) { "Streaming mixer produced no audio frames." }
         }
     }
 
