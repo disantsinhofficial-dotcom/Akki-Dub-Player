@@ -1,0 +1,93 @@
+package com.akki.dubplayer
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class Pcm16StreamingMixerTest {
+    private fun manifest(
+        clips: List<DubbingRenderClip>,
+        baseGain: Float = 1f,
+        ducking: List<OriginalAudioDuckingWindow> = emptyList()
+    ) = DubbingRenderManifest("p", "content://movie", clips, baseGain, ducking)
+
+    private fun clip(id: String, start: Long = 0, end: Long = 4, speed: Float = 1f, gain: Float = 1f) =
+        DubbingRenderClip(id, "speaker", "file://$id", start, 4, speed, end, gain)
+
+    @Test fun chunkedOutputMatchesExistingMixerAcrossChunkBoundaries() = runBlocking {
+        val source = shortArrayOf(1000, 1000, 1000, 1000, 1000, 1000)
+        val clips = listOf(clip("a", start = 1, end = 5, speed = 2f))
+        val manifest = manifest(clips, baseGain = 0.8f,
+            ducking = listOf(OriginalAudioDuckingWindow(2, 4, 0.25f)))
+        val dialogue = listOf(DecodedDialoguePcm("a", shortArrayOf(500, 1000, 1500, 2000), 1000, 1))
+        val expected = Pcm16DubbingMixer.mix(source, 1000, 1, manifest, dialogue)
+        val chunks = mutableListOf<Pcm16AudioChunk>()
+
+        val frames = Pcm16StreamingMixer.mixToChunks(
+            originalFrameCount = source.size.toLong(),
+            sampleRateHz = 1000,
+            channelCount = 1,
+            manifest = manifest,
+            dialogueAudio = dialogue,
+            chunkFrames = 2,
+            readOriginal = { start, count ->
+                source.copyOfRange(start.toInt(), start.toInt() + count)
+            },
+            emit = { chunks += it }
+        )
+
+        assertEquals(expected.samples.toList(), chunks.flatMap { it.samples.toList() })
+        assertEquals(expected.samples.size.toLong(), frames)
+        assertEquals(listOf(2, 2, 2), chunks.map { it.frameCount })
+        assertEquals(listOf(0L, 2L, 4L), chunks.map { it.startFrame })
+    }
+
+    @Test fun emitsSilenceAfterSourceEndsWhenDialogueExtendsTimeline() = runBlocking {
+        val dialogue = listOf(DecodedDialoguePcm("a", shortArrayOf(7, 8, 9), 8000, 1))
+        val chunks = mutableListOf<Pcm16AudioChunk>()
+        val frames = Pcm16StreamingMixer.mixToChunks(
+            originalFrameCount = 1,
+            sampleRateHz = 8000,
+            channelCount = 1,
+            manifest = manifest(listOf(clip("a", start = 1, end = 4))),
+            dialogueAudio = dialogue,
+            chunkFrames = 2,
+            readOriginal = { _, count -> ShortArray(count) { 100 } },
+            emit = { chunks += it }
+        )
+        assertEquals(4L, frames)
+        assertEquals(listOf(100, 7, 8, 9), chunks.flatMap { it.samples.toList() }.map { it.toInt() })
+    }
+
+    @Test fun rejectsSourceReaderReturningWrongChunkLength() = runBlocking {
+        val failure = runCatching {
+            Pcm16StreamingMixer.mixToChunks(
+                originalFrameCount = 2,
+                sampleRateHz = 8000,
+                channelCount = 1,
+                manifest = manifest(emptyList()),
+                dialogueAudio = emptyList(),
+                chunkFrames = 2,
+                readOriginal = { _, _ -> shortArrayOf(1) },
+                emit = {}
+            )
+        }
+        assertEquals(true, failure.isFailure)
+    }
+
+    @Test fun rejectsUnsafeChunkSize() = runBlocking {
+        val failure = runCatching {
+            Pcm16StreamingMixer.mixToChunks(
+                originalFrameCount = 0,
+                sampleRateHz = 8000,
+                channelCount = 1,
+                manifest = manifest(emptyList()),
+                dialogueAudio = emptyList(),
+                chunkFrames = Pcm16StreamingMixer.MAX_CHUNK_FRAMES + 1,
+                readOriginal = { _, _ -> shortArrayOf() },
+                emit = {}
+            )
+        }
+        assertEquals(true, failure.isFailure)
+    }
+}
