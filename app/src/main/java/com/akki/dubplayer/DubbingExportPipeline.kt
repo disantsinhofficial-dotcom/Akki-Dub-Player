@@ -20,6 +20,53 @@ class DubbingExportPipeline(
      * Streaming export path. PCM chunks are pushed into the bounded AAC
      * encoder and the resulting temporary AAC is muxed with the source video.
      */
+
+    /** Connects the bounded streaming mixer directly to the AAC/MP4 export path. */
+    suspend fun exportMixedChunks(
+        context: Context,
+        request: DubbingExportRequest,
+        originalFrameCount: Long,
+        sampleRateHz: Int,
+        channelCount: Int,
+        manifest: DubbingRenderManifest,
+        dialogueAudio: List<DecodedDialoguePcm>,
+        chunkFrames: Int = Pcm16StreamingMixer.DEFAULT_CHUNK_FRAMES,
+        readOriginal: suspend (startFrame: Long, frameCount: Int) -> ShortArray
+    ): DubbingExportResult {
+        var mixedFrames = 0L
+        return exportStreaming(
+            context = context,
+            request = request,
+            sampleRateHz = sampleRateHz,
+            channelCount = channelCount,
+            totalFrames = maxOf(
+                originalFrameCount,
+                manifest.clips.maxOfOrNull { clip ->
+                    val durationFrames = kotlin.math.ceil(
+                        clip.sourceDurationMs.toDouble() * sampleRateHz /
+                            1_000.0 / clip.playbackSpeed.toDouble()
+                    ).toLong()
+                    Math.addExact(
+                        Math.multiplyExact(clip.timelineStartMs, sampleRateHz.toLong()) / 1_000L,
+                        durationFrames
+                    )
+                } ?: 0L
+            )
+        ) { emit ->
+            mixedFrames = Pcm16StreamingMixer.mixToChunks(
+                originalFrameCount = originalFrameCount,
+                sampleRateHz = sampleRateHz,
+                channelCount = channelCount,
+                manifest = manifest,
+                dialogueAudio = dialogueAudio,
+                chunkFrames = chunkFrames,
+                readOriginal = readOriginal,
+                emit = emit
+            )
+            check(mixedFrames > 0L) { "Streaming mixer produced no audio frames." }
+        }
+    }
+
     suspend fun exportStreaming(
         context: Context,
         request: DubbingExportRequest,
