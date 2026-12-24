@@ -155,6 +155,136 @@ class MovieAudioPcmDecoder(
             }
         }
 
+    /**
+     * Decodes the selected audio track directly into bounded, file-backed PCM16 storage.
+     * The caller owns the returned store and must close/delete it when rendering finishes.
+     */
+    suspend fun decodeToFile(
+        context: Context,
+        sourceUri: Uri,
+        cacheDirectory: java.io.File
+    ): Pcm16FileStore = withContext(Dispatchers.IO) {
+        val extractor = MediaExtractor()
+        var codec: MediaCodec? = null
+        var codecStarted = false
+        var store: Pcm16FileStore? = null
+        var completed = false
+        try {
+            extractor.setDataSource(context.applicationContext, sourceUri, null)
+            val trackIndex = AudioTrackSelector.firstAudioTrackIndex(
+                (0 until extractor.trackCount).map {
+                    extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)
+                }
+            )
+            if (trackIndex < 0) throw NoAudioTrackException("The selected media has no audio track.")
+            val inputFormat = extractor.getTrackFormat(trackIndex)
+            val mime = inputFormat.getString(MediaFormat.KEY_MIME)
+                ?: throw UnsupportedAudioTrackException("The audio track MIME type is missing.")
+            if (!mime.startsWith("audio/")) throw UnsupportedAudioTrackException("The selected track is not audio.")
+            extractor.selectTrack(trackIndex)
+            codec = MediaCodec.createDecoderByType(mime)
+            codec.configure(inputFormat, null, null, 0)
+            codec.start()
+            codecStarted = true
+
+            val info = MediaCodec.BufferInfo()
+            var inputDone = false
+            var outputDone = false
+            var sampleRate = inputFormat.getIntegerOrDefault(MediaFormat.KEY_SAMPLE_RATE, 0)
+            var channels = inputFormat.getIntegerOrDefault(MediaFormat.KEY_CHANNEL_COUNT, 0)
+            var pcmEncoding = AudioFormat.ENCODING_PCM_16BIT
+
+            while (!outputDone) {
+                currentCoroutineContext().ensureActive()
+                if (!inputDone) {
+                    val inputIndex = codec.dequeueInputBuffer(TIMEOUT_US)
+                    if (inputIndex >= 0) {
+                        val inputBuffer = codec.getInputBuffer(inputIndex)
+                            ?: throw AudioDecodingException("Decoder input buffer is unavailable.")
+                        inputBuffer.clear()
+                        val size = extractor.readSampleData(inputBuffer, 0)
+                        if (size < 0) {
+                            codec.queueInputBuffer(inputIndex, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            inputDone = true
+                        } else {
+                            if ((extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED) != 0) {
+                                throw ProtectedAudioTrackException("Encrypted audio cannot be decoded.")
+                            }
+                            codec.queueInputBuffer(inputIndex, 0, size, extractor.sampleTime.coerceAtLeast(0L), 0)
+                            extractor.advance()
+                        }
+                    }
+                }
+
+                when (val outputIndex = codec.dequeueOutputBuffer(info, TIMEOUT_US)) {
+                    MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                        val format = codec.outputFormat
+                        sampleRate = format.getIntegerOrDefault(MediaFormat.KEY_SAMPLE_RATE, sampleRate)
+                        channels = format.getIntegerOrDefault(MediaFormat.KEY_CHANNEL_COUNT, channels)
+                        pcmEncoding = format.getIntegerOrDefault(
+                            MediaFormat.KEY_PCM_ENCODING,
+                            AudioFormat.ENCODING_PCM_16BIT
+                        )
+                        if (sampleRate !in 8_000..192_000 || channels !in 1..2) {
+                            throw UnsupportedAudioTrackException("Decoder output must be 8–192 kHz mono or stereo.")
+                        }
+                        if (store == null) store = Pcm16FileStore.create(cacheDirectory, sampleRate, channels)
+                        else if (store.sampleRateHz != sampleRate || store.channelCount != channels) {
+                            throw AudioDecodingException("Decoder changed PCM format during the audio stream.")
+                        }
+                    }
+                    MediaCodec.INFO_TRY_AGAIN_LATER -> Unit
+                    else -> if (outputIndex >= 0) {
+                        try {
+                            val buffer = codec.getOutputBuffer(outputIndex)
+                            if (buffer != null && info.size > 0) {
+                                val chunk = buffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+                                chunk.position(info.offset)
+                                chunk.limit(info.offset + info.size)
+                                val bytes = ByteArray(chunk.remaining())
+                                chunk.get(bytes)
+                                val pcm = Pcm16SampleConverter.convert(bytes, pcmEncoding)
+                                if (pcm.isNotEmpty()) {
+                                    if (sampleRate !in 8_000..192_000 || channels !in 1..2) {
+                                        throw AudioDecodingException("Decoder did not provide a supported PCM format.")
+                                    }
+                                    val target = store ?: Pcm16FileStore.create(cacheDirectory, sampleRate, channels)
+                                        .also { store = it }
+                                    if (target.sampleRateHz != sampleRate || target.channelCount != channels) {
+                                        throw AudioDecodingException("Decoder changed PCM format during the audio stream.")
+                                    }
+                                    target.append(pcm)
+                                }
+                            }
+                            outputDone = (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
+                        } finally {
+                            codec.releaseOutputBuffer(outputIndex, false)
+                        }
+                    }
+                }
+            }
+
+            val result = store
+                ?: throw AudioDecodingException("Decoder produced no supported mono/stereo PCM audio.")
+            if (result.frameCount <= 0L) throw AudioDecodingException("Decoder produced an empty audio track.")
+            completed = true
+            result
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: AudioExtractionException) {
+            throw error
+        } catch (error: AudioDecodingException) {
+            throw error
+        } catch (error: Exception) {
+            throw AudioDecodingException("Could not decode the selected audio track to temporary storage.", error)
+        } finally {
+            if (codecStarted) runCatching { codec?.stop() }
+            runCatching { codec?.release() }
+            runCatching { extractor.release() }
+            if (!completed) runCatching { store?.delete() }
+        }
+    }
+
     private fun MediaFormat.getIntegerOrDefault(key: String, fallback: Int): Int =
         if (containsKey(key)) getInteger(key) else fallback
 
