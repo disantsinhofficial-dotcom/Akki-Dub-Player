@@ -24,11 +24,11 @@ class Pcm16FileStoreTest {
 
     @Test fun rejectsPartialFramesAndOutOfRangeReads() {
         val directory = createTempDir()
-        val store = Pcm16FileStore.create(directory, 16_000, 1)
+        val store = Pcm16FileStore.create(directory, 16_000, 2)
         try {
-            assertThrows(IllegalArgumentException::class.java) { store.append(shortArrayOf(1, 2).copyOf(1)) }
+            assertThrows(IllegalArgumentException::class.java) { store.append(shortArrayOf(1)) }
             store.append(shortArrayOf(1, 2))
-            assertThrows(IllegalArgumentException::class.java) { store.readFrames(1, 2) }
+            assertThrows(IllegalArgumentException::class.java) { store.readFrames(1, 1) }
         } finally {
             store.delete()
             directory.deleteRecursively()
