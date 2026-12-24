@@ -39,7 +39,7 @@ object Pcm16StreamingMixer {
         emit: suspend (Pcm16AudioChunk) -> Unit
     ): Long {
         require(originalFrameCount >= 0L) { "Original frame count cannot be negative" }
-        require(sampleRateHz in 8_000..192_000) { "Sample rate must be between 8 kHz and 192 kHz" }
+        require(sampleRateHz > 0 && sampleRateHz <= 192_000) { "Sample rate must be positive and no greater than 192 kHz" }
         require(channelCount in 1..2) { "Only mono and stereo PCM are supported" }
         require(chunkFrames in 1..MAX_CHUNK_FRAMES) { "PCM chunk size is outside the safe range" }
         require(dialogueAudio.map { it.dialogueId }.distinct().size == dialogueAudio.size) {
