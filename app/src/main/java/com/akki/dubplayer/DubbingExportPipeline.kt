@@ -75,6 +75,55 @@ class DubbingExportPipeline(
         }
     }
 
+    /**
+     * End-to-end file-backed PCM export. Source and dialogue stores remain owned by the caller;
+     * only bounded windows are read while mixing and feeding the AAC encoder.
+     */
+    suspend fun exportFileBacked(
+        context: Context,
+        request: DubbingExportRequest,
+        original: Pcm16FileStore,
+        manifest: DubbingRenderManifest,
+        dialogueStores: Map<String, Pcm16FileStore>,
+        chunkFrames: Int = Pcm16StreamingMixer.DEFAULT_CHUNK_FRAMES
+    ): DubbingExportResult {
+        require(dialogueStores.keys == manifest.clips.map { it.dialogueId }.toSet()) {
+            "File-backed dialogue stores must match the render manifest."
+        }
+        require(dialogueStores.values.all {
+            it.sampleRateHz == original.sampleRateHz && it.channelCount == original.channelCount
+        }) { "All PCM stores must use the same sample format." }
+        val totalFrames = maxOf(
+            original.frameCount,
+            manifest.clips.maxOfOrNull { clip ->
+                val store = dialogueStores.getValue(clip.dialogueId)
+                val outputFrames = kotlin.math.ceil(
+                    store.frameCount / clip.playbackSpeed.toDouble()
+                ).toLong()
+                val startFrame = Math.multiplyExact(
+                    clip.timelineStartMs,
+                    original.sampleRateHz.toLong()
+                ) / 1_000L
+                Math.addExact(startFrame, outputFrames)
+            } ?: 0L
+        )
+        return exportStreaming(
+            context = context,
+            request = request,
+            sampleRateHz = original.sampleRateHz,
+            channelCount = original.channelCount,
+            totalFrames = totalFrames
+        ) { emit ->
+            Pcm16StreamingMixer.mixFileStoresToChunks(
+                original = original,
+                manifest = manifest,
+                dialogueStores = dialogueStores,
+                chunkFrames = chunkFrames,
+                emit = emit
+            )
+        }
+    }
+
     suspend fun exportStreaming(
         context: Context,
         request: DubbingExportRequest,
