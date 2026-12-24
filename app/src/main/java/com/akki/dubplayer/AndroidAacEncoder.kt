@@ -6,6 +6,10 @@ import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.net.Uri
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -166,9 +170,202 @@ class AndroidAacEncoder {
         }
     }
 
+
+    /**
+     * Encodes a bounded PCM chunk stream directly to AAC. The producer is
+     * back-pressured by a two-chunk channel; no complete mixed soundtrack is
+     * retained in memory.
+     */
+    suspend fun encodeChunks(
+        context: Context,
+        sampleRateHz: Int,
+        channelCount: Int,
+        totalFrames: Long,
+        outputM4aUri: Uri,
+        config: AacEncodingConfig = AacEncodingConfig(sampleRateHz, channelCount),
+        produce: suspend (suspend (Pcm16AudioChunk) -> Unit) -> Unit
+    ): AacEncodeResult = withContext(Dispatchers.IO) {
+        require(totalFrames > 0L) { "Streaming PCM must contain at least one frame." }
+        require(sampleRateHz == config.sampleRateHz && channelCount == config.channelCount) {
+            "AAC configuration must match the streaming PCM format."
+        }
+        val resolver = context.applicationContext.contentResolver
+        val descriptor = resolver.openFileDescriptor(outputM4aUri, "w")
+            ?: throw IOException("Could not open the AAC output destination.")
+        var codec: MediaCodec? = null
+        var codecStarted = false
+        var muxer: MediaMuxer? = null
+        var muxerStarted = false
+        var encodedSamples = 0L
+        try {
+            coroutineScope {
+                val chunks = Channel<Pcm16AudioChunk>(capacity = 2)
+                val producer = launch {
+                    try {
+                        produce { chunk -> chunks.send(chunk) }
+                        chunks.close()
+                    } catch (error: Throwable) {
+                        chunks.close(error)
+                        throw error
+                    }
+                }
+                try {
+                    val format = MediaFormat.createAudioFormat(
+                        Mp4MuxerTrackPlanner.AAC_LC_MIME, config.sampleRateHz, config.channelCount
+                    ).apply {
+                        setInteger(MediaFormat.KEY_AAC_PROFILE, android.media.MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+                        setInteger(MediaFormat.KEY_BIT_RATE, config.bitRate)
+                        setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, INPUT_CHUNK_BYTES)
+                    }
+                    codec = MediaCodec.createEncoderByType(Mp4MuxerTrackPlanner.AAC_LC_MIME)
+                    codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                    codec.start()
+                    codecStarted = true
+
+                    val activeCodec = codec ?: throw IOException("AAC encoder is unavailable.")
+                    val bufferInfo = MediaCodec.BufferInfo()
+                    val frameBytes = config.channelCount * 2
+                    val validator = Pcm16ChunkSequenceValidator(
+                        config.sampleRateHz, config.channelCount, STREAM_CHUNK_FRAMES
+                    )
+                    val timestampValidator = TrackTimestampValidator("streamed Hindi AAC")
+                    var pendingInputIndex = -1
+                    var pendingChunk: Pcm16AudioChunk? = null
+                    var pendingChunkSampleOffset = 0
+                    var inputEosQueued = false
+                    var outputEos = false
+                    var muxTrackIndex = -1
+
+                    while (!outputEos) {
+                        currentCoroutineContext().ensureActive()
+                        if (!inputEosQueued) {
+                            if (pendingInputIndex < 0) {
+                                pendingInputIndex = activeCodec.dequeueInputBuffer(TIMEOUT_US)
+                            }
+                            if (pendingInputIndex >= 0) {
+                                if (pendingChunk == null) {
+                                    val received = withTimeoutOrNull(TIMEOUT_US / 1_000L) {
+                                        chunks.receiveCatching()
+                                    }
+                                    if (received != null) {
+                                        if (received.isClosed) {
+                                            received.exceptionOrNull()?.let { throw it }
+                                            require(validator.framesAccepted == totalFrames) {
+                                                "PCM stream ended at ${validator.framesAccepted} frames; expected ${totalFrames}."
+                                            }
+                                            val input = activeCodec.getInputBuffer(pendingInputIndex)
+                                                ?: throw IOException("AAC encoder input buffer is unavailable.")
+                                            input.clear()
+                                            val ptsUs = totalFrames * 1_000_000L / config.sampleRateHz
+                                            activeCodec.queueInputBuffer(
+                                                pendingInputIndex, 0, 0, ptsUs,
+                                                MediaCodec.BUFFER_FLAG_END_OF_STREAM
+                                            )
+                                            pendingInputIndex = -1
+                                            inputEosQueued = true
+                                        } else {
+                                            val next = received.getOrThrow()
+                                            validator.accept(next)
+                                            pendingChunk = next
+                                            pendingChunkSampleOffset = 0
+                                        }
+                                    }
+                                }
+                                val chunk = pendingChunk
+                                if (chunk != null) {
+                                    val input = activeCodec.getInputBuffer(pendingInputIndex)
+                                        ?: throw IOException("AAC encoder input buffer is unavailable.")
+                                    input.clear()
+                                    val availableSamples = input.remaining() / 2
+                                    val remainingSamples = chunk.samples.size - pendingChunkSampleOffset
+                                    val sampleCount = minOf(availableSamples, remainingSamples)
+                                    val alignedCount = sampleCount - (sampleCount % config.channelCount)
+                                    if (alignedCount <= 0) {
+                                        throw IOException("AAC encoder input buffer cannot fit one complete PCM frame.")
+                                    }
+                                    val pcm = ByteBuffer.allocate(alignedCount * 2).order(ByteOrder.LITTLE_ENDIAN)
+                                    for (i in 0 until alignedCount) {
+                                        pcm.putShort(chunk.samples[pendingChunkSampleOffset + i])
+                                    }
+                                    pcm.flip()
+                                    input.put(pcm)
+                                    val frameOffset = pendingChunkSampleOffset / config.channelCount
+                                    val ptsFrame = chunk.startFrame + frameOffset
+                                    val ptsUs = ptsFrame * 1_000_000L / config.sampleRateHz
+                                    activeCodec.queueInputBuffer(pendingInputIndex, 0, pcm.limit(), ptsUs, 0)
+                                    pendingChunkSampleOffset += alignedCount
+                                    pendingInputIndex = -1
+                                    if (pendingChunkSampleOffset == chunk.samples.size) {
+                                        pendingChunk = null
+                                        pendingChunkSampleOffset = 0
+                                    }
+                                }
+                            }
+                        }
+
+                        when (val outputIndex = activeCodec.dequeueOutputBuffer(bufferInfo, TIMEOUT_US)) {
+                            MediaCodec.INFO_TRY_AGAIN_LATER -> Unit
+                            MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                                check(muxer == null) { "AAC encoder changed its output format more than once." }
+                                muxer = MediaMuxer(
+                                    descriptor.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4
+                                )
+                                muxTrackIndex = muxer.addTrack(activeCodec.outputFormat)
+                                muxer.start()
+                                muxerStarted = true
+                            }
+                            else -> if (outputIndex >= 0) {
+                                val output = activeCodec.getOutputBuffer(outputIndex)
+                                if (bufferInfo.size > 0) {
+                                    if (!muxerStarted || output == null) {
+                                        throw IOException("AAC encoder produced data before its output format was ready.")
+                                    }
+                                    if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
+                                        timestampValidator.accept(bufferInfo.presentationTimeUs)
+                                        val sample = output.duplicate()
+                                        sample.position(bufferInfo.offset)
+                                        sample.limit(bufferInfo.offset + bufferInfo.size)
+                                        val info = MediaCodec.BufferInfo().apply {
+                                            set(0, bufferInfo.size, bufferInfo.presentationTimeUs, 0)
+                                        }
+                                        muxer?.writeSampleData(muxTrackIndex, sample, info)
+                                            ?: throw IOException("AAC output muxer is unavailable.")
+                                        encodedSamples++
+                                    }
+                                }
+                                outputEos = (bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
+                                activeCodec.releaseOutputBuffer(outputIndex, false)
+                            }
+                        }
+                    }
+                    producer.join()
+                } finally {
+                    producer.cancel()
+                    chunks.cancel()
+                }
+            }
+            require(muxerStarted && encodedSamples > 0L) {
+                "AAC streaming completed without producing audio samples."
+            }
+            AacEncodeResult(encodedSamples, totalFrames, config.sampleRateHz, config.channelCount)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (error is IOException || error is IllegalArgumentException) throw error
+            throw IOException("Could not stream mixed Hindi audio as AAC.", error)
+        } finally {
+            if (codecStarted) runCatching { codec?.stop() }
+            runCatching { codec?.release() }
+            if (muxerStarted) runCatching { muxer?.stop() }
+            runCatching { muxer?.release() }
+            runCatching { descriptor.close() }
+        }
+    }
+
     companion object {
         private const val TIMEOUT_US = 10_000L
         private const val INPUT_CHUNK_BYTES = 64 * 1024
+        private const val STREAM_CHUNK_FRAMES = Pcm16StreamingMixer.DEFAULT_CHUNK_FRAMES
     }
 }
 
