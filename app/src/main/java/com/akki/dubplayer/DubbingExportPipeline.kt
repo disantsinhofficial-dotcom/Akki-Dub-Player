@@ -13,7 +13,8 @@ import kotlinx.coroutines.ensureActive
  */
 class DubbingExportPipeline(
     private val aacEncoder: AndroidAacEncoder = AndroidAacEncoder(),
-    private val mp4Muxer: AndroidMp4Muxer = AndroidMp4Muxer()
+    private val mp4Muxer: AndroidMp4Muxer = AndroidMp4Muxer(),
+    private val movieAudioDecoder: MovieAudioPcmDecoder = MovieAudioPcmDecoder()
 ) {
 
     /**
@@ -72,6 +73,59 @@ class DubbingExportPipeline(
                 readOriginal = readOriginal,
                 emit = emit
             )
+        }
+    }
+
+    /**
+     * Full URI-to-MP4 orchestration: decode movie and synthesized dialogue audio to
+     * temporary PCM files, stream-mix bounded windows, encode AAC and mux the video.
+     * All temporary PCM stores are deleted on success, failure, or cancellation.
+     */
+    suspend fun exportFromUris(
+        context: Context,
+        request: DubbingExportRequest,
+        manifest: DubbingRenderManifest,
+        chunkFrames: Int = Pcm16StreamingMixer.DEFAULT_CHUNK_FRAMES
+    ): DubbingExportResult {
+        require(manifest.sourceVideoUri == request.sourceVideoUri) {
+            "Render manifest and export request must reference the same source video."
+        }
+        require(manifest.clips.isNotEmpty()) { "There are no dialogue clips to export." }
+        val stores = mutableListOf<Pcm16FileStore>()
+        try {
+            currentCoroutineContext().ensureActive()
+            val cacheDirectory = java.io.File(context.cacheDir, "dubbing-pcm")
+            val original = movieAudioDecoder.decodeToFile(
+                context = context,
+                sourceUri = Uri.parse(request.sourceVideoUri),
+                cacheDirectory = cacheDirectory
+            )
+            stores += original
+            val dialogueStores = LinkedHashMap<String, Pcm16FileStore>()
+            manifest.clips.forEach { clip ->
+                currentCoroutineContext().ensureActive()
+                val dialogue = movieAudioDecoder.decodeToFile(
+                    context = context,
+                    sourceUri = Uri.parse(clip.audioUri),
+                    cacheDirectory = cacheDirectory
+                )
+                stores += dialogue
+                require(dialogue.sampleRateHz == original.sampleRateHz &&
+                    dialogue.channelCount == original.channelCount) {
+                    "Dialogue PCM format must match the movie audio: ${clip.dialogueId}"
+                }
+                dialogueStores[clip.dialogueId] = dialogue
+            }
+            return exportFileBacked(
+                context = context,
+                request = request,
+                original = original,
+                manifest = manifest,
+                dialogueStores = dialogueStores,
+                chunkFrames = chunkFrames
+            )
+        } finally {
+            stores.asReversed().forEach { store -> runCatching { store.delete() } }
         }
     }
 
