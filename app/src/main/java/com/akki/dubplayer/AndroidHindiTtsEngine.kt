@@ -193,7 +193,6 @@ class AndroidHindiTtsEngine(
     override fun close() {
         tts?.shutdown()
         tts = null
-        createdReference = null
     }
 
     companion object {
