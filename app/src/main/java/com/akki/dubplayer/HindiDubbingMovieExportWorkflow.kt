@@ -2,6 +2,18 @@ package com.akki.dubplayer
 
 import android.content.Context
 
+/** Overall stages exposed to a movie-dubbing progress UI. */
+enum class HindiDubbingWorkflowStage {
+    EXTRACTING_AUDIO,
+    TRANSCRIBING,
+    IDENTIFYING_SPEAKERS,
+    TRANSLATING,
+    ASSIGNING_VOICES,
+    GENERATING_HINDI_SPEECH,
+    EXPORTING_MP4,
+    COMPLETED
+}
+
 /**
  * Coordinates the existing Hindi speech stage, render-manifest builder and
  * URI-based MP4 exporter. It owns no TTS, mixer, encoder or muxer implementation.
@@ -24,7 +36,9 @@ class HindiDubbingMovieExportWorkflow(
         settings: DubbingMixSettings = DubbingMixSettings(),
         maxSpeechSpeed: Float = 1.25f,
         chunkFrames: Int = Pcm16StreamingMixer.DEFAULT_CHUNK_FRAMES,
-        onProgress: (completed: Int, total: Int) -> Unit = { _, _ -> }
+        onProgress: (completed: Int, total: Int) -> Unit = { _, _ -> },
+        onExportStarting: () -> Unit = {},
+        onExportCompleted: () -> Unit = {}
     ): HindiDubbingMovieExportResult {
         require(project.sourceVideoUri == exportRequest.sourceVideoUri) {
             "Project and export request must reference the same source video."
@@ -41,12 +55,14 @@ class HindiDubbingMovieExportWorkflow(
             settings = settings,
             maxSpeechSpeed = maxSpeechSpeed
         )
+        onExportStarting()
         val exported = exportPipeline.exportFromUris(
             context = context,
             request = exportRequest,
             manifest = manifest,
             chunkFrames = chunkFrames
         )
+        onExportCompleted()
         return HindiDubbingMovieExportResult(speech, manifest, exported)
     }
 
@@ -71,7 +87,8 @@ class HindiDubbingMovieExportWorkflow(
         maxSpeechSpeed: Float = 1.25f,
         chunkFrames: Int = Pcm16StreamingMixer.DEFAULT_CHUNK_FRAMES,
         onPreparationProgress: (HindiDubbingPreparationStage, Int, Int) -> Unit = { _, _, _ -> },
-        onSpeechProgress: (Int, Int) -> Unit = { _, _ -> }
+        onSpeechProgress: (Int, Int) -> Unit = { _, _ -> },
+        onWorkflowProgress: (HindiDubbingWorkflowStage, Int, Int) -> Unit = { _, _, _ -> }
     ): HindiDubbingCompleteWorkflowResult {
         val selectedSource = sourceVideoUri.toString()
         require(project.sourceVideoUri == selectedSource) {
@@ -89,7 +106,10 @@ class HindiDubbingMovieExportWorkflow(
             translationEngine = translationEngine,
             voiceProfilesBySpeakerId = voiceProfilesBySpeakerId,
             sourceLanguageTag = sourceLanguageTag,
-            onProgress = onPreparationProgress
+            onProgress = { stage, completed, total ->
+                onPreparationProgress(stage, completed, total)
+                onWorkflowProgress(stage.toWorkflowStage(), completed, total)
+            }
         )
         val exported = generateAndExport(
             context = context,
@@ -100,7 +120,15 @@ class HindiDubbingMovieExportWorkflow(
             settings = settings,
             maxSpeechSpeed = maxSpeechSpeed,
             chunkFrames = chunkFrames,
-            onProgress = onSpeechProgress
+            onProgress = { completed, total ->
+                onSpeechProgress(completed, total)
+                onWorkflowProgress(HindiDubbingWorkflowStage.GENERATING_HINDI_SPEECH, completed, total)
+            },
+            onExportStarting = { onWorkflowProgress(HindiDubbingWorkflowStage.EXPORTING_MP4, 0, 1) },
+            onExportCompleted = {
+                onWorkflowProgress(HindiDubbingWorkflowStage.EXPORTING_MP4, 1, 1)
+                onWorkflowProgress(HindiDubbingWorkflowStage.COMPLETED, 1, 1)
+            }
         )
         return HindiDubbingCompleteWorkflowResult(prepared, exported)
     }
@@ -139,6 +167,14 @@ class HindiDubbingMovieExportWorkflow(
             maxSpeechSpeed = maxSpeechSpeed
         )
     }
+}
+
+private fun HindiDubbingPreparationStage.toWorkflowStage(): HindiDubbingWorkflowStage = when (this) {
+    HindiDubbingPreparationStage.EXTRACTING_AUDIO -> HindiDubbingWorkflowStage.EXTRACTING_AUDIO
+    HindiDubbingPreparationStage.TRANSCRIBING -> HindiDubbingWorkflowStage.TRANSCRIBING
+    HindiDubbingPreparationStage.IDENTIFYING_SPEAKERS -> HindiDubbingWorkflowStage.IDENTIFYING_SPEAKERS
+    HindiDubbingPreparationStage.TRANSLATING -> HindiDubbingWorkflowStage.TRANSLATING
+    HindiDubbingPreparationStage.PREPARING_VOICES -> HindiDubbingWorkflowStage.ASSIGNING_VOICES
 }
 
 data class HindiDubbingMovieExportResult(
