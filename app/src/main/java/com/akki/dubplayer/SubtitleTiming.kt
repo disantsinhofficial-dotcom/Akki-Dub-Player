@@ -4,7 +4,7 @@ import java.util.Locale
 
 /** Shared SRT/WebVTT timestamp shifting used by playback and subtitle export. */
 object SubtitleTiming {
-    private val timestamp = Regex("""(?<![\\d:])(?:(\\d{2,}):)?(\\d{2}):(\\d{2})[,.](\\d{3})(?!\\d)""")
+    private val timestamp = Regex("""(?<![\d:])(?:(\d{2,}):)?(\d{2}):(\d{2})[,.](\d{3})(?!\d)""")
 
     fun shiftText(content: String, offsetMs: Int): String = timestamp.replace(content) { match ->
         val parts = match.groupValues
