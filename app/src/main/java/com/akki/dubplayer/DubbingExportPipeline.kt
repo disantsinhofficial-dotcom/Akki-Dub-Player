@@ -34,6 +34,7 @@ class DubbingExportPipeline(
         chunkFrames: Int = Pcm16StreamingMixer.DEFAULT_CHUNK_FRAMES,
         readOriginal: suspend (startFrame: Long, frameCount: Int) -> ShortArray
     ): DubbingExportResult {
+        DubbingExportPreflight.validate(request, manifest)
         require(dialogueAudio.map { it.dialogueId }.distinct().size == dialogueAudio.size) {
             "Decoded dialogue IDs must be unique."
         }
@@ -87,10 +88,7 @@ class DubbingExportPipeline(
         manifest: DubbingRenderManifest,
         chunkFrames: Int = Pcm16StreamingMixer.DEFAULT_CHUNK_FRAMES
     ): DubbingExportResult {
-        require(manifest.sourceVideoUri == request.sourceVideoUri) {
-            "Render manifest and export request must reference the same source video."
-        }
-        require(manifest.clips.isNotEmpty()) { "There are no dialogue clips to export." }
+        DubbingExportPreflight.validate(request, manifest)
         val stores = mutableListOf<Pcm16FileStore>()
         try {
             currentCoroutineContext().ensureActive()
@@ -141,6 +139,7 @@ class DubbingExportPipeline(
         dialogueStores: Map<String, Pcm16FileStore>,
         chunkFrames: Int = Pcm16StreamingMixer.DEFAULT_CHUNK_FRAMES
     ): DubbingExportResult {
+        DubbingExportPreflight.validate(request, manifest)
         require(dialogueStores.keys == manifest.clips.map { it.dialogueId }.toSet()) {
             "File-backed dialogue stores must match the render manifest."
         }
@@ -247,6 +246,51 @@ class DubbingExportPipeline(
             runCatching {
                 context.applicationContext.contentResolver.delete(intermediateAac, null, null)
             }
+        }
+    }
+}
+
+/** Validates manifest identity and timeline metadata before any decoding or allocation. */
+internal object DubbingExportPreflight {
+    fun validate(request: DubbingExportRequest, manifest: DubbingRenderManifest) {
+        require(manifest.projectId.isNotBlank()) { "Render manifest project ID is required." }
+        require(manifest.sourceVideoUri == request.sourceVideoUri) {
+            "Render manifest and export request must reference the same source video."
+        }
+        require(manifest.clips.isNotEmpty()) { "There are no dialogue clips to export." }
+        val ids = manifest.clips.map { it.dialogueId }
+        require(ids.all { it.isNotBlank() } && ids.distinct().size == ids.size) {
+            "Render manifest dialogue IDs must be non-empty and unique."
+        }
+        manifest.clips.forEach { clip ->
+            require(clip.speakerId.isNotBlank() && clip.audioUri.isNotBlank()) {
+                "Dialogue ${clip.dialogueId} is missing its speaker or generated audio URI."
+            }
+            require(clip.timelineStartMs >= 0L && clip.timelineEndMs > clip.timelineStartMs) {
+                "Dialogue ${clip.dialogueId} has an invalid render timeline."
+            }
+            require(clip.sourceDurationMs > 0L) {
+                "Dialogue ${clip.dialogueId} has an invalid source audio duration."
+            }
+            require(clip.playbackSpeed.isFinite() && clip.playbackSpeed >= 1f) {
+                "Dialogue ${clip.dialogueId} has an invalid playback speed."
+            }
+            require(clip.gain.isFinite() && clip.gain in 0f..2f) {
+                "Dialogue ${clip.dialogueId} has an invalid gain."
+            }
+        }
+        require(manifest.originalAudioBaseGain.isFinite() && manifest.originalAudioBaseGain in 0f..2f) {
+            "Original audio base gain is invalid."
+        }
+        var previousStart = -1L
+        manifest.originalAudioDuckingWindows.forEach { window ->
+            require(window.startMs >= 0L && window.endMs > window.startMs && window.startMs >= previousStart) {
+                "Original audio ducking windows must be valid and ordered."
+            }
+            require(window.gain.isFinite() && window.gain in 0f..2f) {
+                "Original audio ducking window gain is invalid."
+            }
+            previousStart = window.startMs
         }
     }
 }
