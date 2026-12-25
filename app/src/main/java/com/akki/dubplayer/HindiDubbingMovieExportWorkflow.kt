@@ -8,7 +8,8 @@ import android.content.Context
  */
 class HindiDubbingMovieExportWorkflow(
     private val speechStage: HindiDubbingSpeechStage = HindiDubbingSpeechStage(),
-    private val exportPipeline: DubbingExportPipeline = DubbingExportPipeline()
+    private val exportPipeline: DubbingExportPipeline = DubbingExportPipeline(),
+    private val preparationPipeline: HindiDubbingPreparationPipeline = HindiDubbingPreparationPipeline()
 ) {
     /**
      * Generates Hindi dialogue, builds the validated render manifest, then
@@ -47,6 +48,61 @@ class HindiDubbingMovieExportWorkflow(
             chunkFrames = chunkFrames
         )
         return HindiDubbingMovieExportResult(speech, manifest, exported)
+    }
+
+
+    /**
+     * Complete orchestration entry point: prepares English dialogue, assigns Hindi
+     * character voices, synthesizes and aligns speech, then exports the dubbed MP4.
+     * Provider implementations and writable document URIs are supplied by the caller.
+     */
+    suspend fun prepareGenerateAndExport(
+        context: Context,
+        sourceVideoUri: android.net.Uri,
+        project: DubbingProject,
+        transcriptionEngine: SpeechTranscriptionEngine,
+        diarizationEngine: SpeakerDiarizationEngine,
+        translationEngine: DialogueTranslationEngine,
+        voiceProfilesBySpeakerId: Map<String, HindiVoiceProfile>,
+        synthesisEngine: HindiSpeechSynthesisEngine,
+        exportRequest: DubbingExportRequest,
+        sourceLanguageTag: String = "en-US",
+        settings: DubbingMixSettings = DubbingMixSettings(),
+        maxSpeechSpeed: Float = 1.25f,
+        chunkFrames: Int = Pcm16StreamingMixer.DEFAULT_CHUNK_FRAMES,
+        onPreparationProgress: (HindiDubbingPreparationStage, Int, Int) -> Unit = { _, _, _ -> },
+        onSpeechProgress: (Int, Int) -> Unit = { _, _ -> }
+    ): HindiDubbingCompleteWorkflowResult {
+        val selectedSource = sourceVideoUri.toString()
+        require(project.sourceVideoUri == selectedSource) {
+            "Project and selected video must reference the same source."
+        }
+        require(exportRequest.sourceVideoUri == selectedSource) {
+            "Export request and selected video must reference the same source."
+        }
+        val prepared = preparationPipeline.prepare(
+            context = context,
+            sourceVideoUri = sourceVideoUri,
+            project = project,
+            transcriptionEngine = transcriptionEngine,
+            diarizationEngine = diarizationEngine,
+            translationEngine = translationEngine,
+            voiceProfilesBySpeakerId = voiceProfilesBySpeakerId,
+            sourceLanguageTag = sourceLanguageTag,
+            onProgress = onPreparationProgress
+        )
+        val exported = generateAndExport(
+            context = context,
+            project = prepared.project,
+            requests = prepared.voiceRequests,
+            engine = synthesisEngine,
+            exportRequest = exportRequest,
+            settings = settings,
+            maxSpeechSpeed = maxSpeechSpeed,
+            chunkFrames = chunkFrames,
+            onProgress = onSpeechProgress
+        )
+        return HindiDubbingCompleteWorkflowResult(prepared, exported)
     }
 
     /**
@@ -89,4 +145,10 @@ data class HindiDubbingMovieExportResult(
     val speech: HindiDubbingSpeechStageResult,
     val manifest: DubbingRenderManifest,
     val export: DubbingExportResult
+)
+
+/** Result of the complete preparation-to-MP4 workflow. */
+data class HindiDubbingCompleteWorkflowResult(
+    val preparation: HindiDubbingPreparationResult,
+    val movieExport: HindiDubbingMovieExportResult
 )
