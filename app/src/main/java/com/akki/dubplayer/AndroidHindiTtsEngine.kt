@@ -110,25 +110,25 @@ class AndroidHindiTtsEngine(
 
         return withTimeout(initializationTimeoutMs) {
             suspendCancellableCoroutine { continuation ->
-                val created = TextToSpeech(appContext) { status ->
+                lateinit var created: TextToSpeech
+                created = TextToSpeech(appContext) { status ->
                     if (status == TextToSpeech.SUCCESS) {
-                        tts = createdReference
-                        if (continuation.isActive) continuation.resume(createdReference)
+                        tts = created
+                        if (continuation.isActive) continuation.resume(created)
                     } else {
                         val failure = IOException("Android text-to-speech service could not initialize")
                         initializationFailure = failure
                         if (continuation.isActive) continuation.resumeWithException(failure)
                     }
                 }
-                createdReference = created
                 continuation.invokeOnCancellation {
-                    // The engine is retained for reuse; close() owns its lifecycle.
+                    if (continuation.isCancelled) {
+                        // The service remains available for a later request; close() owns shutdown.
+                    }
                 }
             }
         }.also { tts = it }
     }
-
-    @Volatile private var createdReference: TextToSpeech? = null
 
     private suspend fun synthesizeToFile(
         engine: TextToSpeech,
@@ -159,6 +159,7 @@ class AndroidHindiTtsEngine(
             }
         })
 
+        continuation.invokeOnCancellation { engine.stop() }
         val result = engine.synthesizeToFile(text, Bundle(), output, utteranceId)
         if (result != TextToSpeech.SUCCESS && continuation.isActive) {
             continuation.resumeWithException(IOException("Android Hindi TTS rejected the synthesis request"))
