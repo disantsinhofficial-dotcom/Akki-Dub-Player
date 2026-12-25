@@ -3,6 +3,23 @@ package com.akki.dubplayer
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
+/** Returns a dialogue window clipped to its declared timeline end. */
+internal fun timelineBoundedDialogueWindow(
+    sourceFrames: Long, playbackSpeed: Float, timelineStartMs: Long,
+    timelineEndMs: Long, sampleRateHz: Int
+): Pair<Long, Long> {
+    require(sourceFrames > 0L)
+    require(playbackSpeed.isFinite() && playbackSpeed >= 1f)
+    require(timelineStartMs >= 0L && timelineEndMs > timelineStartMs)
+    require(sampleRateHz > 0)
+    val startFrame = Math.multiplyExact(timelineStartMs, sampleRateHz.toLong()) / 1_000L
+    val endNumerator = Math.multiplyExact(timelineEndMs, sampleRateHz.toLong())
+    val endFrameExclusive = endNumerator / 1_000L + if (endNumerator % 1_000L == 0L) 0L else 1L
+    val sourceLimitedFrames = ceil(sourceFrames / playbackSpeed.toDouble()).toLong()
+    val timelineLimitedFrames = (endFrameExclusive - startFrame).coerceAtLeast(0L)
+    return startFrame to minOf(sourceLimitedFrames, timelineLimitedFrames)
+}
+
 /** Decoded mono/stereo PCM16 samples for one generated Hindi dialogue. */
 data class DecodedDialoguePcm(
     val dialogueId: String,
@@ -79,23 +96,18 @@ object Pcm16DubbingMixer {
                 "Dialogue gain must be between 0.0 and 2.0"
             }
             val sourceFrames = pcm.size / channelCount
-            val outputFrames = ceil(sourceFrames / clip.playbackSpeed.toDouble()).toLong()
-            val expectedEnd = Math.addExact(
-                clip.timelineStartMs,
-                ceil(outputFrames * 1000.0 / sampleRateHz).toLong()
+            val (startFrame, outputFrames) = timelineBoundedDialogueWindow(
+                sourceFrames.toLong(), clip.playbackSpeed, clip.timelineStartMs,
+                clip.timelineEndMs, sampleRateHz
             )
-            require(outputFrames > 0L && clip.timelineEndMs >= clip.timelineStartMs) {
-                "Dialogue output duration is invalid: ${clip.dialogueId}"
-            }
-            PreparedClip(clip, pcm, sourceFrames, outputFrames)
+            require(outputFrames > 0L) { "Dialogue output duration is invalid: ${clip.dialogueId}" }
+            PreparedClip(clip, pcm, sourceFrames, outputFrames, startFrame, Math.addExact(startFrame, outputFrames))
         }
 
         val originalFrames = originalAudio.size / channelCount
         val totalFrames = maxOf(
             originalFrames.toLong(),
-            prepared.maxOfOrNull {
-                Math.addExact(it.clip.timelineStartMs * sampleRateHz / 1000L, it.outputFrames)
-            } ?: 0L
+            prepared.maxOfOrNull { it.endFrame } ?: 0L
         )
         require(totalFrames <= Int.MAX_VALUE / channelCount) { "Rendered PCM is too large for an in-memory mix" }
         val outputBytes = Math.multiplyExact(Math.multiplyExact(totalFrames, channelCount.toLong()), 2L)
@@ -120,8 +132,7 @@ object Pcm16DubbingMixer {
                 } else 0.0
 
                 prepared.forEach { item ->
-                    val startFrame = item.clip.timelineStartMs * sampleRateHz / 1000L
-                    val relativeFrame = frame.toLong() - startFrame
+                    val relativeFrame = frame.toLong() - item.startFrame
                     if (relativeFrame >= 0L && relativeFrame < item.outputFrames) {
                         val sourcePosition = relativeFrame.toDouble() * item.clip.playbackSpeed
                         val lower = sourcePosition.toInt().coerceAtMost(item.sourceFrames - 1)
@@ -145,6 +156,8 @@ object Pcm16DubbingMixer {
         val clip: DubbingRenderClip,
         val samples: ShortArray,
         val sourceFrames: Int,
-        val outputFrames: Long
+        val outputFrames: Long,
+        val startFrame: Long,
+        val endFrame: Long
     )
 }
