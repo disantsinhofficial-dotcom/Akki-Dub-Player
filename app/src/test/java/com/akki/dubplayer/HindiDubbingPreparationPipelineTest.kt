@@ -1,6 +1,6 @@
 package com.akki.dubplayer
 
-import android.content.Context
+import android.content.ContextWrapper
 import android.net.Uri
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -30,7 +30,7 @@ class HindiDubbingPreparationPipelineTest {
                     ExtractedAudio(audio, "audio/mp4a-latm", 5_000L, 10)
                 }
             ).prepare(
-                context = org.mockito.Mockito.mock(Context::class.java),
+                context = ContextWrapper(null),
                 sourceVideoUri = Uri.parse("content://movie/1"),
                 project = project,
                 transcriptionEngine = recognition,
