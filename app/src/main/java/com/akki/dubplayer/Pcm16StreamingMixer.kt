@@ -68,12 +68,12 @@ object Pcm16StreamingMixer {
                 "Dialogue gain must be between 0.0 and 2.0"
             }
             val sourceFrames = decoded.samples.size / channelCount
-            val outputFrames = ceil(sourceFrames / clip.playbackSpeed.toDouble()).toLong()
-            val startFrame = Math.multiplyExact(clip.timelineStartMs, sampleRateHz.toLong()) / 1_000L
+            val (startFrame, outputFrames) = timelineBoundedDialogueWindow(
+                sourceFrames.toLong(), clip.playbackSpeed, clip.timelineStartMs,
+                clip.timelineEndMs, sampleRateHz
+            )
+            require(outputFrames > 0L) { "Dialogue output duration is invalid: ${clip.dialogueId}" }
             val endFrame = Math.addExact(startFrame, outputFrames)
-            require(outputFrames > 0L && clip.timelineEndMs >= clip.timelineStartMs) {
-                "Dialogue output duration is invalid: ${clip.dialogueId}"
-            }
             PreparedClip(clip, decoded.samples, sourceFrames, outputFrames, startFrame, endFrame)
         }
 
@@ -148,10 +148,12 @@ object Pcm16StreamingMixer {
             require(clip.timelineStartMs >= 0L && clip.timelineEndMs > clip.timelineStartMs)
             require(clip.playbackSpeed.isFinite() && clip.playbackSpeed >= 1f)
             require(clip.gain.isFinite() && clip.gain in 0f..2f)
-            val outputFrames = ceil(store.frameCount / clip.playbackSpeed.toDouble()).toLong()
-            val startFrame = Math.multiplyExact(clip.timelineStartMs, sampleRateHz.toLong()) / 1_000L
+            val (startFrame, outputFrames) = timelineBoundedDialogueWindow(
+                store.frameCount, clip.playbackSpeed, clip.timelineStartMs,
+                clip.timelineEndMs, sampleRateHz
+            )
+            require(outputFrames > 0L)
             val endFrame = Math.addExact(startFrame, outputFrames)
-            require(outputFrames > 0L && clip.timelineEndMs >= clip.timelineStartMs)
             FilePreparedClip(clip, store, store.frameCount, outputFrames, startFrame, endFrame)
         }
         val totalFrames = maxOf(original.frameCount, prepared.maxOfOrNull { it.endFrame } ?: 0L)
