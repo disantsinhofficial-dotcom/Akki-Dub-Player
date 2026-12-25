@@ -1,5 +1,8 @@
 package com.akki.dubplayer
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+
 import androidx.compose.foundation.layout.*
 import android.app.Activity
 import android.app.PictureInPictureParams
@@ -24,6 +27,7 @@ import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.TrackSelectionDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
@@ -44,6 +48,41 @@ fun VideoPlayer(
     var speedIndex by remember { mutableIntStateOf(2) }
     var subtitleDelayMs by remember(videoUri, subtitleUri) { mutableIntStateOf(preferences.getInt("subtitle_delay_${videoUri}_${subtitleUri}", 0)) }
     var subtitleStatus by remember { mutableStateOf<String?>(null) }
+    val exportScope = rememberCoroutineScope()
+    val writeAdjustedSubtitle: (android.net.Uri?) -> Unit = { destination ->
+        if (destination != null) {
+            val source = subtitleUri
+            if (source == null) {
+                subtitleStatus = "Load an SRT/VTT subtitle before exporting."
+            } else {
+                exportScope.launch {
+                    val result = runCatching {
+                        withContext(Dispatchers.IO) {
+                            val original = context.contentResolver.openInputStream(source)
+                                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                                ?: error("Unable to read subtitle file")
+                            val adjusted = SubtitleTiming.shiftText(original, subtitleDelayMs)
+                            context.contentResolver.openOutputStream(destination, "wt")
+                                ?.bufferedWriter(Charsets.UTF_8)?.use { it.write(adjusted) }
+                                ?: error("Unable to create the exported subtitle file")
+                        }
+                    }
+                    subtitleStatus = result.fold(
+                        { "Adjusted subtitle saved successfully." },
+                        { "Subtitle export failed: ${it.message ?: "file error"}" }
+                    )
+                }
+            }
+        }
+    }
+    val exportSrtLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/x-subrip"),
+        writeAdjustedSubtitle
+    )
+    val exportVttLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/vtt"),
+        writeAdjustedSubtitle
+    )
     val subtitleSizes = listOf(0.85f, 1f, 1.2f, 1.4f)
     var subtitleSizeIndex by remember(videoUri, subtitleUri) { mutableIntStateOf(preferences.getInt("subtitle_size_${videoUri}_${subtitleUri}", 1).coerceIn(0, 3)) }
     var subtitleStyleIndex by remember(videoUri, subtitleUri) { mutableIntStateOf(preferences.getInt("subtitle_style_${videoUri}_${subtitleUri}", 0).coerceIn(0, 2)) }
@@ -228,6 +267,19 @@ fun VideoPlayer(
                 OutlinedButton(onClick = { subtitleDelayMs = 0 }) { Text("Reset") }
                 OutlinedButton(onClick = { subtitleDelayMs = (subtitleDelayMs + 250).coerceAtMost(5000) }) { Text("+250 ms") }
             }
+            OutlinedButton(
+                onClick = {
+                    val sourceName = subtitleUri.lastPathSegment.orEmpty()
+                    val baseName = sourceName.substringAfterLast('/').substringBeforeLast('.', "subtitles")
+                        .ifBlank { "subtitles" } + "_adjusted"
+                    if (sourceName.lowercase(Locale.ROOT).endsWith(".vtt")) {
+                        exportVttLauncher.launch("$baseName.vtt")
+                    } else {
+                        exportSrtLauncher.launch("$baseName.srt")
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Export adjusted subtitles") }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Subtitle size", modifier = Modifier.alignByBaseline())
                 OutlinedButton(onClick = { subtitleSizeIndex = (subtitleSizeIndex + 1) % subtitleSizes.size }) {
