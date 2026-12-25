@@ -44,23 +44,29 @@ object SpeechAudioAlignmentPlanner {
             }
         }
 
-        val ordered = requests.sortedBy { it.startMs }
+        val ordered = requests.sortedWith(compareBy<VoiceGenerationRequest> { it.startMs }.thenBy { it.dialogueId })
         val generatedById = generated.associateBy { it.dialogueId }
         val alignments = ordered.mapIndexed { index, request ->
             val audio = generatedById.getValue(request.dialogueId)
             val nextStart = ordered.getOrNull(index + 1)?.startMs
-            val audioEnd = request.startMs + audio.durationMs
+            require(audio.durationMs > 0L) {
+                "Generated audio duration must be positive: ${request.dialogueId}"
+            }
+            val audioEnd = Math.addExact(request.startMs, audio.durationMs)
+            val overlapsNext = nextStart != null &&
+                audioEnd > nextStart && audioEnd - nextStart > toleranceMs
             SpeechAudioAlignment(
                 dialogueId = request.dialogueId,
                 startMs = request.startMs,
                 endMs = audioEnd,
                 audioDurationMs = audio.durationMs,
-                overlapsNextDialogue = nextStart != null && audioEnd > nextStart + toleranceMs
+                overlapsNextDialogue = overlapsNext
             )
         }
         val overlong = ordered.filter { request ->
-            generatedById.getValue(request.dialogueId).durationMs >
-                (request.endMs - request.startMs) + toleranceMs
+            val generatedDuration = generatedById.getValue(request.dialogueId).durationMs
+            val slotDuration = request.endMs - request.startMs
+            generatedDuration > slotDuration && generatedDuration - slotDuration > toleranceMs
         }.map { it.dialogueId }
         val overlaps = alignments.filter { it.overlapsNextDialogue }.map { it.dialogueId }
         return SpeechAlignmentResult(alignments, overlong, overlaps)
