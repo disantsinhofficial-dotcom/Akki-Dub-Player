@@ -1,6 +1,6 @@
 package com.akki.dubplayer
 
-import android.content.ContextWrapper
+import android.content.Context
 import android.net.Uri
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -8,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.Mockito
 
 class HindiDubbingPreparationPipelineTest {
 
@@ -30,8 +31,8 @@ class HindiDubbingPreparationPipelineTest {
                     ExtractedAudio(audio, "audio/mp4a-latm", 5_000L, 10)
                 }
             ).prepare(
-                context = ContextWrapper(null),
-                sourceVideoUri = Uri.parse("content://movie/1"),
+                context = Mockito.mock(Context::class.java),
+                sourceVideoUri = mockMovieUri(),
                 project = project,
                 transcriptionEngine = recognition,
                 diarizationEngine = diarization,
@@ -65,8 +66,8 @@ class HindiDubbingPreparationPipelineTest {
                             ExtractedAudio(audio, "audio/mp4a-latm", 5_000L, 10)
                         }
                     ).prepare(
-                        context = ContextWrapper(null),
-                        sourceVideoUri = Uri.parse("content://movie/1"),
+                        context = Mockito.mock(Context::class.java),
+                        sourceVideoUri = mockMovieUri(),
                         project = project,
                         transcriptionEngine = FakeTranscriptionEngine(empty = true),
                         diarizationEngine = FakeDiarizationEngine(),
@@ -80,6 +81,11 @@ class HindiDubbingPreparationPipelineTest {
             audio.delete()
         }
     }
+
+    private fun mockMovieUri(): Uri =
+        Mockito.mock(Uri::class.java).also {
+            Mockito.doReturn("content://movie/1").`when`(it).toString()
+        }
 
     private class FakeTranscriptionEngine(
         private val empty: Boolean = false
