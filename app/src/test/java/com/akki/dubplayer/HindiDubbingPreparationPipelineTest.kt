@@ -65,7 +65,7 @@ class HindiDubbingPreparationPipelineTest {
                             ExtractedAudio(audio, "audio/mp4a-latm", 5_000L, 10)
                         }
                     ).prepare(
-                        context = org.mockito.Mockito.mock(Context::class.java),
+                        context = ContextWrapper(null),
                         sourceVideoUri = Uri.parse("content://movie/1"),
                         project = project,
                         transcriptionEngine = FakeTranscriptionEngine(empty = true),
