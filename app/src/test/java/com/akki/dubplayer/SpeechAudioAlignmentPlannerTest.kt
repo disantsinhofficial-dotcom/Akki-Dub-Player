@@ -65,4 +65,33 @@ class SpeechAudioAlignmentPlannerTest {
         assertFalse(result.alignments.first().overlapsNextDialogue)
         assertTrue(result.overlapDialogueIds.isEmpty())
     }
+    @Test fun rejectsZeroDurationGeneratedAudio() {
+        try {
+            SpeechAudioAlignmentPlanner.plan(
+                listOf(request("a", 0, 1000)),
+                listOf(SpeechSynthesisResponse("a", "file://a", 0))
+            )
+            fail("Expected zero-duration audio to be rejected")
+        } catch (_: IllegalArgumentException) { }
+    }
+
+    @Test fun rejectsTimelineEndOverflow() {
+        try {
+            SpeechAudioAlignmentPlanner.plan(
+                listOf(request("a", Long.MAX_VALUE - 10, Long.MAX_VALUE)),
+                listOf(SpeechSynthesisResponse("a", "file://a", 20))
+            )
+            fail("Expected timeline overflow to be rejected")
+        } catch (_: ArithmeticException) { }
+    }
+
+    @Test fun usesDialogueIdAsStableTieBreakerForSameStartTime() {
+        val result = SpeechAudioAlignmentPlanner.plan(
+            listOf(request("z", 0, 1000), request("a", 0, 1000)),
+            listOf(SpeechSynthesisResponse("z", "file://z", 100), SpeechSynthesisResponse("a", "file://a", 100))
+        )
+        assertEquals(listOf("a", "z"), result.alignments.map { it.dialogueId })
+    }
+
 }
+
