@@ -152,4 +152,47 @@ class Pcm16StreamingMixerTest {
         }
     }
 
+
+    @Test fun clipsDialogueAtDeclaredTimelineEndEvenWhenDecodedAudioIsLonger() = runBlocking {
+        val source = ShortArray(5)
+        val dialogue = listOf(DecodedDialoguePcm("a", shortArrayOf(10, 20, 30, 40), 1000, 1))
+        val chunks = mutableListOf<Pcm16AudioChunk>()
+        val frames = Pcm16StreamingMixer.mixToChunks(
+            originalFrameCount = source.size.toLong(),
+            sampleRateHz = 1000,
+            channelCount = 1,
+            manifest = manifest(listOf(clip("a", start = 1, end = 3))),
+            dialogueAudio = dialogue,
+            chunkFrames = 2,
+            readOriginal = { start, count -> source.copyOfRange(start.toInt(), start.toInt() + count) },
+            emit = { chunks += it }
+        )
+        assertEquals(5L, frames)
+        assertEquals(listOf(0, 10, 20, 0, 0), chunks.flatMap { it.samples.toList() }.map { it.toInt() })
+    }
+
+    @Test fun fileBackedMixerClipsDialogueAtDeclaredTimelineEnd() = runBlocking {
+        val directory = createTempDir()
+        val originalStore = Pcm16FileStore.create(directory, 1000, 1)
+        val dialogueStore = Pcm16FileStore.create(directory, 1000, 1)
+        try {
+            originalStore.append(ShortArray(5))
+            dialogueStore.append(shortArrayOf(10, 20, 30, 40))
+            val chunks = mutableListOf<Pcm16AudioChunk>()
+            val frames = Pcm16StreamingMixer.mixFileStoresToChunks(
+                original = originalStore,
+                manifest = manifest(listOf(clip("a", start = 1, end = 3))),
+                dialogueStores = mapOf("a" to dialogueStore),
+                chunkFrames = 2,
+                emit = { chunks += it }
+            )
+            assertEquals(5L, frames)
+            assertEquals(listOf(0, 10, 20, 0, 0), chunks.flatMap { it.samples.toList() }.map { it.toInt() })
+        } finally {
+            originalStore.delete()
+            dialogueStore.delete()
+            directory.deleteRecursively()
+        }
+    }
+
 }
