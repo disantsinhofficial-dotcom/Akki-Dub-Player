@@ -304,28 +304,7 @@ private suspend fun createShiftedSubtitle(
 ): File = withContext(Dispatchers.IO) {
     val original = context.contentResolver.openInputStream(source)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
         ?: error("Unable to read subtitle file")
-    // Accept both SRT (HH:MM:SS,mmm) and WebVTT
-    // (HH:MM:SS.mmm or MM:SS.mmm) timestamps.
-    val timestamp = Regex("""(?<![\d:])(?:(\d{2,}):)?(\d{2}):(\d{2})[,.](\d{3})(?!\d)""")
-    val shifted = timestamp.replace(original) { match ->
-        val parts = match.groupValues
-        val hadHours = parts[1].isNotEmpty()
-        val hours = parts[1].toLongOrNull() ?: 0L
-        val minutes = parts[2].toLong()
-        val seconds = parts[3].toLong()
-        val millis = parts[4].toLong()
-        val total = ((hours * 3600 + minutes * 60 + seconds) * 1000 + millis + offsetMs)
-            .coerceAtLeast(0L)
-        val outHours = total / 3_600_000
-        val outMinutes = (total / 60_000) % 60
-        val outSeconds = (total / 1000) % 60
-        val outMillis = total % 1000
-        if (hadHours || outHours > 0) {
-            String.format(Locale.ROOT, "%02d:%02d:%02d%s%03d", outHours, outMinutes, outSeconds, if (match.value.contains(",")) "," else ".", outMillis)
-        } else {
-            String.format(Locale.ROOT, "%02d:%02d%s%03d", outMinutes, outSeconds, if (match.value.contains(",")) "," else ".", outMillis)
-        }
-    }
+    val shifted = SubtitleTiming.shiftText(original, offsetMs)
     val extension = if (source.lastPathSegment.orEmpty().lowercase(Locale.ROOT).endsWith(".vtt")) "vtt" else "srt"
     val output = File(context.cacheDir, "subtitle_shifted_${offsetMs}_${source.lastPathSegment.hashCode()}.$extension")
     output.writeText(shifted, Charsets.UTF_8)
