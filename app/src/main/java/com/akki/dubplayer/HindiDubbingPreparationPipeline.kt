@@ -73,7 +73,7 @@ class HindiDubbingPreparationPipeline(
                 dialogue = transcription.dialogue,
                 engine = diarizationEngine,
                 speakerNames = project.speakers.associate { it.id to it.displayName }
-            ) { /* speaker identification is one provider request */ }
+            )
             onProgress(
                 HindiDubbingPreparationStage.IDENTIFYING_SPEAKERS,
                 diarization.dialogue.size,
