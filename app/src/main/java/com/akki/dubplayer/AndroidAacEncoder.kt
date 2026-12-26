@@ -127,27 +127,30 @@ class AndroidAacEncoder {
                         muxerStarted = true
                     }
                     else -> if (outputIndex >= 0) {
-                        val output = codec.getOutputBuffer(outputIndex)
-                        if (bufferInfo.size > 0) {
-                            if (!muxerStarted || output == null) {
-                                throw IOException("AAC encoder produced data before its output format was ready.")
-                            }
-                            if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
-                                timestampValidator.accept(bufferInfo.presentationTimeUs)
-                                val sample = output.duplicate()
-                                sample.position(bufferInfo.offset)
-                                sample.limit(bufferInfo.offset + bufferInfo.size)
-                                val info = MediaCodec.BufferInfo().apply {
-                                    set(0, bufferInfo.size, bufferInfo.presentationTimeUs, 0)
+                        try {
+                            val output = codec.getOutputBuffer(outputIndex)
+                            if (bufferInfo.size > 0) {
+                                if (!muxerStarted || output == null) {
+                                    throw IOException("AAC encoder produced data before its output format was ready.")
                                 }
-                                val activeMuxer = muxer
-                                    ?: throw IOException("AAC output muxer is unavailable.")
-                                activeMuxer.writeSampleData(muxTrackIndex, sample, info)
-                                encodedSamples++
+                                if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
+                                    timestampValidator.accept(bufferInfo.presentationTimeUs)
+                                    val sample = output.duplicate()
+                                    sample.position(bufferInfo.offset)
+                                    sample.limit(bufferInfo.offset + bufferInfo.size)
+                                    val info = MediaCodec.BufferInfo().apply {
+                                        set(0, bufferInfo.size, bufferInfo.presentationTimeUs, 0)
+                                    }
+                                    val activeMuxer = muxer
+                                        ?: throw IOException("AAC output muxer is unavailable.")
+                                    activeMuxer.writeSampleData(muxTrackIndex, sample, info)
+                                    encodedSamples++
+                                }
                             }
+                            outputEos = (bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
+                        } finally {
+                            codec.releaseOutputBuffer(outputIndex, false)
                         }
-                        outputEos = (bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
-                        codec.releaseOutputBuffer(outputIndex, false)
                     }
                 }
             }
@@ -315,26 +318,29 @@ class AndroidAacEncoder {
                                 muxerStarted = true
                             }
                             else -> if (outputIndex >= 0) {
-                                val output = activeCodec.getOutputBuffer(outputIndex)
-                                if (bufferInfo.size > 0) {
-                                    if (!muxerStarted || output == null) {
-                                        throw IOException("AAC encoder produced data before its output format was ready.")
-                                    }
-                                    if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
-                                        timestampValidator.accept(bufferInfo.presentationTimeUs)
-                                        val sample = output.duplicate()
-                                        sample.position(bufferInfo.offset)
-                                        sample.limit(bufferInfo.offset + bufferInfo.size)
-                                        val info = MediaCodec.BufferInfo().apply {
-                                            set(0, bufferInfo.size, bufferInfo.presentationTimeUs, 0)
+                                try {
+                                    val output = activeCodec.getOutputBuffer(outputIndex)
+                                    if (bufferInfo.size > 0) {
+                                        if (!muxerStarted || output == null) {
+                                            throw IOException("AAC encoder produced data before its output format was ready.")
                                         }
-                                        muxer?.writeSampleData(muxTrackIndex, sample, info)
-                                            ?: throw IOException("AAC output muxer is unavailable.")
-                                        encodedSamples++
+                                        if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
+                                            timestampValidator.accept(bufferInfo.presentationTimeUs)
+                                            val sample = output.duplicate()
+                                            sample.position(bufferInfo.offset)
+                                            sample.limit(bufferInfo.offset + bufferInfo.size)
+                                            val info = MediaCodec.BufferInfo().apply {
+                                                set(0, bufferInfo.size, bufferInfo.presentationTimeUs, 0)
+                                            }
+                                            muxer?.writeSampleData(muxTrackIndex, sample, info)
+                                                ?: throw IOException("AAC output muxer is unavailable.")
+                                            encodedSamples++
+                                        }
                                     }
+                                    outputEos = (bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
+                                } finally {
+                                    activeCodec.releaseOutputBuffer(outputIndex, false)
                                 }
-                                outputEos = (bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
-                                activeCodec.releaseOutputBuffer(outputIndex, false)
                             }
                         }
                     }
