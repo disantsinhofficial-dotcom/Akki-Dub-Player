@@ -55,14 +55,17 @@ class HindiDubbingMovieExportWorkflow(
             settings = settings,
             maxSpeechSpeed = maxSpeechSpeed
         )
-        onExportStarting()
-        val exported = exportPipeline.exportFromUris(
-            context = context,
-            request = exportRequest,
-            manifest = manifest,
-            chunkFrames = chunkFrames
-        )
-        onExportCompleted()
+        val exported = exportWithProgress(
+            onStarting = onExportStarting,
+            onCompleted = onExportCompleted
+        ) {
+            exportPipeline.exportFromUris(
+                context = context,
+                request = exportRequest,
+                manifest = manifest,
+                chunkFrames = chunkFrames
+            )
+        }
         return HindiDubbingMovieExportResult(speech, manifest, exported)
     }
 
@@ -167,6 +170,21 @@ class HindiDubbingMovieExportWorkflow(
             maxSpeechSpeed = maxSpeechSpeed
         )
     }
+}
+
+/**
+ * Emits export lifecycle callbacks only around a successful export operation.
+ * Completion is deliberately not reported when export throws or is cancelled.
+ */
+internal suspend fun <T> exportWithProgress(
+    onStarting: () -> Unit,
+    onCompleted: () -> Unit,
+    export: suspend () -> T
+): T {
+    onStarting()
+    val result = export()
+    onCompleted()
+    return result
 }
 
 private fun HindiDubbingPreparationStage.toWorkflowStage(): HindiDubbingWorkflowStage = when (this) {
