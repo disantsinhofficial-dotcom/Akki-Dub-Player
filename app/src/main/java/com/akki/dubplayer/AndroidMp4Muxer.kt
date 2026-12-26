@@ -32,38 +32,40 @@ class AndroidMp4Muxer {
         val outputDescriptor = resolver.openFileDescriptor(outputMp4Uri, "w")
             ?: throw IOException("Could not open the MP4 output destination.")
 
-        val videoExtractor = MediaExtractor()
-        val audioExtractor = MediaExtractor()
+        var videoExtractor: MediaExtractor? = null
+        var audioExtractor: MediaExtractor? = null
         var muxer: MediaMuxer? = null
         var muxerStarted = false
         try {
-            videoExtractor.setDataSource(context.applicationContext, sourceVideoUri, null)
-            audioExtractor.setDataSource(context.applicationContext, hindiAacUri, null)
+            val video = MediaExtractor().also { videoExtractor = it }
+            val audio = MediaExtractor().also { audioExtractor = it }
+            video.setDataSource(context.applicationContext, sourceVideoUri, null)
+            audio.setDataSource(context.applicationContext, hindiAacUri, null)
 
             val videoIndex = UniqueTrackIndexSelector.select(
-                trackCount = videoExtractor.trackCount,
+                trackCount = video.trackCount,
                 mimeAt = { index ->
-                    videoExtractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME)
+                    video.getTrackFormat(index).getString(MediaFormat.KEY_MIME)
                 },
                 matches = { it.startsWith("video/") }
             )
             val audioIndex = UniqueTrackIndexSelector.select(
-                trackCount = audioExtractor.trackCount,
+                trackCount = audio.trackCount,
                 mimeAt = { index ->
-                    audioExtractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME)
+                    audio.getTrackFormat(index).getString(MediaFormat.KEY_MIME)
                 },
                 matches = { it == Mp4MuxerTrackPlanner.AAC_LC_MIME }
             )
 
-            val videoFormat = videoExtractor.getTrackFormat(videoIndex)
-            val audioFormat = audioExtractor.getTrackFormat(audioIndex)
+            val videoFormat = video.getTrackFormat(videoIndex)
+            val audioFormat = audio.getTrackFormat(audioIndex)
             val sampleRate = audioFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             val channels = audioFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
             require(sampleRate in 8_000..96_000) { "Hindi AAC sample rate is unsupported." }
             require(channels in 1..2) { "Hindi AAC must be mono or stereo." }
 
-            videoExtractor.selectTrack(videoIndex)
-            audioExtractor.selectTrack(audioIndex)
+            video.selectTrack(videoIndex)
+            audio.selectTrack(audioIndex)
 
             muxer = MediaMuxer(
                 outputDescriptor.fileDescriptor,
@@ -91,12 +93,12 @@ class AndroidMp4Muxer {
                 val writeVideoNext = when {
                     videoDone -> false
                     audioDone -> true
-                    else -> videoExtractor.sampleTime <= audioExtractor.sampleTime
+                    else -> video.sampleTime <= audio.sampleTime
                 }
 
                 if (writeVideoNext) {
                     val written = writeNextSample(
-                        extractor = videoExtractor,
+                        extractor = video,
                         muxer = muxer,
                         muxTrackIndex = muxVideoIndex,
                         buffer = videoBuffer,
@@ -105,10 +107,10 @@ class AndroidMp4Muxer {
                         timestampValidator = videoTimestampValidator
                     )
                     videoSamples += written
-                    videoDone = videoExtractor.sampleTrackIndex < 0
+                    videoDone = video.sampleTrackIndex < 0
                 } else {
                     val written = writeNextSample(
-                        extractor = audioExtractor,
+                        extractor = audio,
                         muxer = muxer,
                         muxTrackIndex = muxAudioIndex,
                         buffer = audioBuffer,
@@ -117,7 +119,7 @@ class AndroidMp4Muxer {
                         timestampValidator = audioTimestampValidator
                     )
                     audioSamples += written
-                    audioDone = audioExtractor.sampleTrackIndex < 0
+                    audioDone = audio.sampleTrackIndex < 0
                 }
             }
 
@@ -134,8 +136,8 @@ class AndroidMp4Muxer {
         } finally {
             if (muxerStarted) runCatching { muxer?.stop() }
             runCatching { muxer?.release() }
-            runCatching { videoExtractor.release() }
-            runCatching { audioExtractor.release() }
+            runCatching { videoExtractor?.release() }
+            runCatching { audioExtractor?.release() }
             runCatching { outputDescriptor.close() }
         }
     }
