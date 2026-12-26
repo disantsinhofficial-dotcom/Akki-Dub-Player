@@ -123,7 +123,7 @@ class DubbingExportPipeline(
                 chunkFrames = chunkFrames
             )
         } finally {
-            stores.asReversed().forEach { store -> runCatching { store.delete() } }
+            deleteTemporaryPcmStores(stores) { store -> store.delete() }
         }
     }
 
@@ -247,6 +247,19 @@ class DubbingExportPipeline(
                 context.applicationContext.contentResolver.delete(intermediateAac, null, null)
             }
         }
+    }
+}
+
+/**
+ * Deletes owned temporary PCM stores in reverse creation order. A failed deletion
+ * must not prevent cleanup attempts for the remaining stores.
+ */
+internal fun <T> deleteTemporaryPcmStores(
+    stores: List<T>,
+    delete: (T) -> Unit
+) {
+    stores.asReversed().forEach { store ->
+        runCatching { delete(store) }
     }
 }
 
