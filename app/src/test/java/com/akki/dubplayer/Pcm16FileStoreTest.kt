@@ -8,6 +8,25 @@ import org.junit.Test
 import java.io.File
 
 class Pcm16FileStoreTest {
+    @Test fun cleanupAttemptsEveryStoreInReverseOrderWhenOneDeleteFails() {
+        val attempted = mutableListOf<Int>()
+
+        deleteTemporaryPcmStores(listOf(1, 2, 3)) { value ->
+            attempted += value
+            if (value == 2) throw java.io.IOException("simulated delete failure")
+        }
+
+        assertEquals(listOf(3, 2, 1), attempted)
+    }
+
+    @Test fun cleanupHandlesEmptyStoreList() {
+        val attempted = mutableListOf<Int>()
+
+        deleteTemporaryPcmStores(emptyList<Int>()) { attempted += it }
+
+        assertEquals(emptyList<Int>(), attempted)
+    }
+
     @Test fun appendsAndReadsBoundedFrameWindows() {
         val directory = createTempDir()
         val store = Pcm16FileStore.create(directory, 48_000, 2)
