@@ -54,6 +54,68 @@ class HindiDubbingPreparationPipelineTest {
     }
 
     @Test
+    fun reportsPreparationStagesInOrderWithCompletedBoundaries() = runBlocking {
+        val audio = File.createTempFile("akki-preparation-progress", ".m4a")
+        try {
+            val project = DubbingProject(
+                id = "movie-progress",
+                sourceVideoUri = "content://movie/1",
+                mode = DubbingMode.OFFLINE
+            )
+            val events = mutableListOf<Triple<HindiDubbingPreparationStage, Int, Int>>()
+            val voice = HindiVoiceProfile("hindi-female-1", "android-system-tts", "hi-IN")
+
+            HindiDubbingPreparationPipeline(
+                extractAudio = { _, _ ->
+                    ExtractedAudio(audio, "audio/mp4a-latm", 5_000L, 10)
+                }
+            ).prepare(
+                context = Mockito.mock(Context::class.java),
+                sourceVideoUri = mockMovieUri(),
+                project = project,
+                transcriptionEngine = FakeTranscriptionEngine(),
+                diarizationEngine = FakeDiarizationEngine(),
+                translationEngine = FakeTranslationEngine(),
+                voiceProfilesBySpeakerId = mapOf("speaker-a" to voice),
+                onProgress = { stage, completed, total ->
+                    events += Triple(stage, completed, total)
+                }
+            )
+
+            val stages = events.map { it.first }.distinct()
+            assertEquals(
+                listOf(
+                    HindiDubbingPreparationStage.EXTRACTING_AUDIO,
+                    HindiDubbingPreparationStage.TRANSCRIBING,
+                    HindiDubbingPreparationStage.IDENTIFYING_SPEAKERS,
+                    HindiDubbingPreparationStage.TRANSLATING,
+                    HindiDubbingPreparationStage.PREPARING_VOICES
+                ),
+                stages
+            )
+            assertEquals(
+                Triple(HindiDubbingPreparationStage.EXTRACTING_AUDIO, 0, 1),
+                events.first()
+            )
+            assertEquals(
+                Triple(HindiDubbingPreparationStage.EXTRACTING_AUDIO, 1, 1),
+                events.last { it.first == HindiDubbingPreparationStage.EXTRACTING_AUDIO }
+            )
+            assertTrue(events.filter { it.second >= 0 }.all { it.second <= it.third })
+            assertEquals(
+                events.last { it.first == HindiDubbingPreparationStage.IDENTIFYING_SPEAKERS }.third,
+                events.last { it.first == HindiDubbingPreparationStage.IDENTIFYING_SPEAKERS }.second
+            )
+            assertEquals(
+                events.last { it.first == HindiDubbingPreparationStage.PREPARING_VOICES }.third,
+                events.last { it.first == HindiDubbingPreparationStage.PREPARING_VOICES }.second
+            )
+        } finally {
+            audio.delete()
+        }
+    }
+
+    @Test
     fun deletesExtractedAudioWhenPreparationFails() = runBlocking {
         val audio = File.createTempFile("akki-preparation-failure", ".m4a")
         val project = DubbingProject("movie-1", "content://movie/1")
