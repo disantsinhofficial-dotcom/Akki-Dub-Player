@@ -31,6 +31,40 @@ class HindiDubbingMovieExportWorkflowTest {
     }
 
     @Test
+    fun exportProgressReportsStartThenCompletionAfterSuccessfulExport() = runBlocking {
+        val events = mutableListOf<String>()
+
+        val result = exportWithProgress(
+            onStarting = { events += "starting" },
+            onCompleted = { events += "completed" }
+        ) {
+            events += "export"
+            "output.mp4"
+        }
+
+        assertEquals("output.mp4", result)
+        assertEquals(listOf("starting", "export", "completed"), events)
+    }
+
+    @Test
+    fun exportProgressDoesNotReportCompletionWhenExportFails() = runBlocking {
+        val events = mutableListOf<String>()
+
+        val failure = runCatching {
+            exportWithProgress(
+                onStarting = { events += "starting" },
+                onCompleted = { events += "completed" }
+            ) {
+                events += "export"
+                throw IllegalStateException("mux failed")
+            }
+        }.exceptionOrNull()
+
+        assertTrue(failure is IllegalStateException)
+        assertEquals(listOf("starting", "export"), events)
+    }
+
+    @Test
     fun buildsManifestFromCompletedHindiSpeechAndPreservesMovieSource() {
         val manifest = HindiDubbingMovieExportWorkflow().buildRenderManifest(
             project = project,
