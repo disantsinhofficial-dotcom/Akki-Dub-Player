@@ -101,11 +101,11 @@ class AndroidAacEncoder {
                             }
                             pcmBytes.flip()
                             input.put(pcmBytes)
-                            val ptsUs = inputFrameOffset.toLong() * 1_000_000L / config.sampleRateHz
+                            val ptsUs = pcmFramePositionToUs(inputFrameOffset.toLong(), config.sampleRateHz)
                             codec.queueInputBuffer(inputIndex, 0, pcmBytes.limit(), ptsUs, 0)
                             inputFrameOffset += framesToWrite
                         } else {
-                            val ptsUs = totalFrames.toLong() * 1_000_000L / config.sampleRateHz
+                            val ptsUs = pcmFramePositionToUs(totalFrames.toLong(), config.sampleRateHz)
                             codec.queueInputBuffer(
                                 inputIndex, 0, 0, ptsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM
                             )
@@ -259,7 +259,7 @@ class AndroidAacEncoder {
                                             val input = activeCodec.getInputBuffer(pendingInputIndex)
                                                 ?: throw IOException("AAC encoder input buffer is unavailable.")
                                             input.clear()
-                                            val ptsUs = totalFrames * 1_000_000L / config.sampleRateHz
+                                            val ptsUs = pcmFramePositionToUs(totalFrames, config.sampleRateHz)
                                             activeCodec.queueInputBuffer(
                                                 pendingInputIndex, 0, 0, ptsUs,
                                                 MediaCodec.BUFFER_FLAG_END_OF_STREAM
@@ -294,7 +294,7 @@ class AndroidAacEncoder {
                                     input.put(pcm)
                                     val frameOffset = pendingChunkSampleOffset / config.channelCount
                                     val ptsFrame = chunk.startFrame + frameOffset
-                                    val ptsUs = ptsFrame * 1_000_000L / config.sampleRateHz
+                                    val ptsUs = pcmFramePositionToUs(ptsFrame, config.sampleRateHz)
                                     activeCodec.queueInputBuffer(pendingInputIndex, 0, pcm.limit(), ptsUs, 0)
                                     pendingChunkSampleOffset += alignedCount
                                     pendingInputIndex = -1
