@@ -18,3 +18,13 @@ internal class TrackTimestampValidator(private val trackLabel: String) {
         return timestampUs
     }
 }
+
+/**
+ * Converts a non-negative PCM frame position to microseconds without allowing
+ * Long multiplication overflow to silently wrap an AAC presentation timestamp.
+ */
+internal fun pcmFramePositionToUs(framePosition: Long, sampleRateHz: Int): Long {
+    require(framePosition >= 0L) { "PCM frame position must not be negative." }
+    require(sampleRateHz in 8_000..96_000) { "PCM sample rate is unsupported." }
+    return Math.multiplyExact(framePosition, 1_000_000L) / sampleRateHz
+}
