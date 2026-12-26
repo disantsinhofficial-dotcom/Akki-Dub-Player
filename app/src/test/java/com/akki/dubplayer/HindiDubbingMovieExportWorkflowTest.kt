@@ -67,6 +67,24 @@ class HindiDubbingMovieExportWorkflowTest {
     }
 
     @Test
+    fun exportProgressDoesNotReportCompletionWhenExportIsCancelled() = runBlocking {
+        val events = mutableListOf<String>()
+
+        val failure = runCatching {
+            exportWithProgress(
+                onStarting = { events += "starting" },
+                onCompleted = { events += "completed" }
+            ) {
+                events += "export"
+                throw kotlinx.coroutines.CancellationException("export cancelled")
+            }
+        }.exceptionOrNull()
+
+        assertTrue(failure is kotlinx.coroutines.CancellationException)
+        assertEquals(listOf("starting", "export"), events)
+    }
+
+    @Test
     fun buildsManifestFromCompletedHindiSpeechAndPreservesMovieSource() {
         val manifest = HindiDubbingMovieExportWorkflow().buildRenderManifest(
             project = project,
