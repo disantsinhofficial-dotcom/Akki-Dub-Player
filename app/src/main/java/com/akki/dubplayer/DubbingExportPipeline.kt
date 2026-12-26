@@ -188,6 +188,7 @@ class DubbingExportPipeline(
         val sourceVideo = Uri.parse(request.sourceVideoUri)
         val intermediateAac = Uri.parse(request.intermediateAacUri)
         val outputMp4 = Uri.parse(request.outputMp4Uri)
+        var exportCompleted = false
         try {
             currentCoroutineContext().ensureActive()
             val audioResult = aacEncoder.encodeChunks(
@@ -205,12 +206,13 @@ class DubbingExportPipeline(
                 hindiAacUri = intermediateAac,
                 outputMp4Uri = outputMp4
             )
+            exportCompleted = true
             return DubbingExportResult(audioResult, muxResult)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } finally {
-            runCatching {
-                context.applicationContext.contentResolver.delete(intermediateAac, null, null)
+            cleanupDubbingExportArtifacts(intermediateAac, outputMp4, exportCompleted) { uri ->
+                context.applicationContext.contentResolver.delete(uri, null, null)
             }
         }
     }
@@ -224,6 +226,7 @@ class DubbingExportPipeline(
         val intermediateAac = Uri.parse(request.intermediateAacUri)
         val outputMp4 = Uri.parse(request.outputMp4Uri)
 
+        var exportCompleted = false
         try {
             currentCoroutineContext().ensureActive()
             val audioResult = aacEncoder.encode(
@@ -238,16 +241,30 @@ class DubbingExportPipeline(
                 hindiAacUri = intermediateAac,
                 outputMp4Uri = outputMp4
             )
+            exportCompleted = true
             return DubbingExportResult(audioResult, muxResult)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } finally {
-            // The intermediate AAC is temporary; keep the final MP4 untouched.
-            runCatching {
-                context.applicationContext.contentResolver.delete(intermediateAac, null, null)
+            cleanupDubbingExportArtifacts(intermediateAac, outputMp4, exportCompleted) { uri ->
+                context.applicationContext.contentResolver.delete(uri, null, null)
             }
         }
     }
+}
+
+/**
+ * Always removes the temporary AAC. A partial MP4 is removed only when export
+ * did not complete; cleanup failures are isolated so both artifacts are attempted.
+ */
+internal fun <T> cleanupDubbingExportArtifacts(
+    intermediateAudio: T,
+    outputVideo: T,
+    exportCompleted: Boolean,
+    delete: (T) -> Unit
+) {
+    runCatching { delete(intermediateAudio) }
+    if (!exportCompleted) runCatching { delete(outputVideo) }
 }
 
 /**
