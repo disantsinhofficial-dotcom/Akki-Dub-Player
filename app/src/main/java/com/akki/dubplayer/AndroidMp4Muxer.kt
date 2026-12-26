@@ -158,7 +158,7 @@ class AndroidMp4Muxer {
         }
         buffer.clear()
         val read = extractor.readSampleData(buffer, 0)
-        if (read < 0) throw IOException("Could not read the next $trackLabel sample.")
+        validateExtractorSampleRead(size, read, trackLabel)
         require((extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED) == 0) {
             "Encrypted $trackLabel samples cannot be muxed."
         }
@@ -186,3 +186,14 @@ data class Mp4MuxResult(
     val videoSamplesWritten: Long,
     val hindiAudioSamplesWritten: Long
 )
+
+/** Rejects truncated or unexpectedly empty extractor reads before muxing a sample. */
+internal fun validateExtractorSampleRead(expectedSize: Long, bytesRead: Int, trackLabel: String): Int {
+    if (bytesRead < 0) throw IOException("Could not read the next $trackLabel sample.")
+    if (expectedSize <= 0L || bytesRead.toLong() != expectedSize) {
+        throw IOException(
+            "$trackLabel sample read was incomplete: expected $expectedSize bytes, received $bytesRead."
+        )
+    }
+    return bytesRead
+}
