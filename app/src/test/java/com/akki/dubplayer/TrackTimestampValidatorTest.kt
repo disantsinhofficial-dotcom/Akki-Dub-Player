@@ -31,3 +31,17 @@ class TrackTimestampValidatorTest {
         assertEquals(100_000L, audio.accept(100_000L))
     }
 }
+
+    @Test fun convertsPcmFramePositionToMicroseconds() {
+        assertEquals(0L, pcmFramePositionToUs(0L, 48_000))
+        assertEquals(1_000_000L, pcmFramePositionToUs(48_000L, 48_000))
+        assertEquals(500_000L, pcmFramePositionToUs(24_000L, 48_000))
+    }
+
+    @Test fun rejectsNegativeFramePosition() {
+        assertTrue(runCatching { pcmFramePositionToUs(-1L, 48_000) }.isFailure)
+    }
+
+    @Test fun rejectsTimestampMultiplicationOverflow() {
+        assertTrue(runCatching { pcmFramePositionToUs(Long.MAX_VALUE, 48_000) }.isFailure)
+    }
