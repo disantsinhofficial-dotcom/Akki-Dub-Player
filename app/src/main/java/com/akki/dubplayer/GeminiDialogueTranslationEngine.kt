@@ -119,7 +119,16 @@ class GeminiDialogueTranslationEngine(
         append('"')
     }
 
-    private fun parseResponse(body: String): DialogueTranslationResponse {
+    private fun parseResponse(body: String): DialogueTranslationResponse =
+        parseGeminiTranslationResponse(body)
+
+    companion object {
+        const val DEFAULT_MODEL = "gemini-3.8-flash"
+        private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
+    }
+}
+
+internal fun parseGeminiTranslationResponse(body: String): DialogueTranslationResponse {
         val reader = JsonReader(body.reader()).apply { isLenient = false }
         val translations = linkedMapOf<String, String>()
         try {
@@ -225,10 +234,6 @@ class GeminiDialogueTranslationEngine(
         }
     }
 
-    companion object {
-        const val DEFAULT_MODEL = "gemini-3.8-flash"
-        private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
-    }
 }
 
 class GeminiTranslationHttpException(
