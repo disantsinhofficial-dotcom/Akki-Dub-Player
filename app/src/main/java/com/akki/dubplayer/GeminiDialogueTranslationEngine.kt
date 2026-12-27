@@ -35,10 +35,7 @@ class GeminiDialogueTranslationEngine(
     override suspend fun translate(
         request: DialogueTranslationRequest
     ): DialogueTranslationResponse = withContext(Dispatchers.IO) {
-        val endpoint = URL(
-            "$BASE_URL/${URLEncoder.encode(model, "UTF-8")}:generateContent" +
-                "?key=${URLEncoder.encode(apiKey, "UTF-8")}"
-        )
+        val endpoint = URL("$BASE_URL/${URLEncoder.encode(model, "UTF-8")}:generateContent")
         val connection = (endpoint.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = connectTimeoutMs
