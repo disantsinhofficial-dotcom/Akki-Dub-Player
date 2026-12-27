@@ -46,6 +46,7 @@ class GeminiDialogueTranslationEngine(
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Accept", "application/json")
+            setRequestProperty("x-goog-api-key", apiKey)
         }
 
         try {
@@ -89,7 +90,7 @@ class GeminiDialogueTranslationEngine(
             append("}]}],")
             append("\"generationConfig\":{")
             append("\"responseMimeType\":\"application/json\",")
-            append("\"responseSchema\":{")
+            append("\"responseJsonSchema\":{")
             append("\"type\":\"OBJECT\",")
             append("\"properties\":{\"translations\":{")
             append("\"type\":\"ARRAY\",\"items\":{")
