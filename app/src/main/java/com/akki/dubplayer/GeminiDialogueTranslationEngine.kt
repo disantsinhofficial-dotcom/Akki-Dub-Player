@@ -89,7 +89,7 @@ class GeminiDialogueTranslationEngine(
             append("}]}],")
             append("\"generationConfig\":{")
             append("\"responseMimeType\":\"application/json\",")
-            append("\"responseJsonSchema\":{")
+            append("\"responseSchema\":{")
             append("\"type\":\"OBJECT\",")
             append("\"properties\":{\"translations\":{")
             append("\"type\":\"ARRAY\",\"items\":{")
