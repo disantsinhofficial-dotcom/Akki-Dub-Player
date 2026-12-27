@@ -123,7 +123,7 @@ class GeminiDialogueTranslationEngine(
         parseGeminiTranslationResponse(body)
 
     companion object {
-        const val DEFAULT_MODEL = "gemini-3.8-flash"
+        const val DEFAULT_MODEL = "gemini-2.5-flash"
         private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
     }
 }
@@ -153,7 +153,7 @@ internal fun parseGeminiTranslationResponse(body: String): DialogueTranslationRe
                                                         when (reader.nextName()) {
                                                             "text" -> {
                                                                 val json = reader.nextString()
-                                                                parseTranslationJson(json, translations)
+                                                                parseGeminiTranslationJson(json, translations)
                                                             }
                                                             else -> reader.skipValue()
                                                         }
@@ -189,7 +189,7 @@ internal fun parseGeminiTranslationResponse(body: String): DialogueTranslationRe
         }
     }
 
-    private fun parseTranslationJson(json: String, output: MutableMap<String, String>) {
+private fun parseGeminiTranslationJson(json: String, output: MutableMap<String, String>) {
         val reader = JsonReader(json.reader()).apply { isLenient = false }
         try {
             reader.beginObject()
@@ -233,8 +233,6 @@ internal fun parseGeminiTranslationResponse(body: String): DialogueTranslationRe
             reader.close()
         }
     }
-
-}
 
 class GeminiTranslationHttpException(
     val statusCode: Int,
