@@ -1,7 +1,7 @@
 package com.akki.dubplayer
 
-import android.util.JsonReader
-import android.util.JsonToken
+import com.google.gson.JsonParseException
+import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -129,110 +129,63 @@ class GeminiDialogueTranslationEngine(
 }
 
 internal fun parseGeminiTranslationResponse(body: String): DialogueTranslationResponse {
-        val reader = JsonReader(body.reader()).apply { isLenient = false }
+    try {
+        val root = JsonParser.parseString(body).takeIf { it.isJsonObject }?.asJsonObject
+            ?: throw IOException("Gemini returned an invalid translation response")
+        val candidates = root.getAsJsonArray("candidates")
+            ?: throw IOException("Gemini returned no candidates")
+        if (candidates.size() == 0) throw IOException("Gemini returned no candidates")
+
         val translations = linkedMapOf<String, String>()
-        try {
-            reader.beginObject()
-            while (reader.hasNext()) {
-                when (reader.nextName()) {
-                    "candidates" -> {
-                        reader.beginArray()
-                        if (!reader.hasNext()) throw IOException("Gemini returned no candidates")
-                        reader.beginObject()
-                        while (reader.hasNext()) {
-                            when (reader.nextName()) {
-                                "content" -> {
-                                    reader.beginObject()
-                                    while (reader.hasNext()) {
-                                        when (reader.nextName()) {
-                                            "parts" -> {
-                                                reader.beginArray()
-                                                while (reader.hasNext()) {
-                                                    reader.beginObject()
-                                                    while (reader.hasNext()) {
-                                                        when (reader.nextName()) {
-                                                            "text" -> {
-                                                                val json = reader.nextString()
-                                                                parseGeminiTranslationJson(json, translations)
-                                                            }
-                                                            else -> reader.skipValue()
-                                                        }
-                                                    }
-                                                    reader.endObject()
-                                                }
-                                                reader.endArray()
-                                            }
-                                            else -> reader.skipValue()
-                                        }
-                                    }
-                                    reader.endObject()
-                                }
-                                else -> reader.skipValue()
-                            }
-                        }
-                        reader.endObject()
-                        while (reader.hasNext()) {
-                            reader.skipValue()
-                        }
-                        reader.endArray()
-                    }
-                    else -> reader.skipValue()
-                }
-            }
-            reader.endObject()
-            if (translations.isEmpty()) throw IOException("Gemini returned no translated dialogue")
-            return DialogueTranslationResponse(translations)
-        } catch (error: IllegalStateException) {
-            throw IOException("Gemini returned an invalid translation response", error)
-        } finally {
-            reader.close()
+        val firstCandidate = candidates[0].takeIf { it.isJsonObject }?.asJsonObject
+            ?: throw IOException("Gemini returned an invalid candidate")
+        val parts = firstCandidate.getAsJsonObject("content")?.getAsJsonArray("parts")
+            ?: throw IOException("Gemini returned no translated dialogue parts")
+        parts.forEach { partElement ->
+            if (!partElement.isJsonObject) return@forEach
+            val textElement = partElement.asJsonObject.get("text")
+            if (textElement == null || !textElement.isJsonPrimitive ||
+                !textElement.asJsonPrimitive.isString
+            ) return@forEach
+            parseGeminiTranslationJson(textElement.asString, translations)
         }
+        if (translations.isEmpty()) throw IOException("Gemini returned no translated dialogue")
+        return DialogueTranslationResponse(translations)
+    } catch (error: JsonParseException) {
+        throw IOException("Gemini returned malformed translation JSON", error)
+    } catch (error: IllegalStateException) {
+        throw IOException("Gemini returned an invalid translation response", error)
     }
+}
 
 private fun parseGeminiTranslationJson(json: String, output: MutableMap<String, String>) {
-        val reader = JsonReader(json.reader()).apply { isLenient = false }
-        try {
-            reader.beginObject()
-            while (reader.hasNext()) {
-                when (reader.nextName()) {
-                    "translations" -> {
-                        reader.beginArray()
-                        while (reader.hasNext()) {
-                            var id: String? = null
-                            var text: String? = null
-                            reader.beginObject()
-                            while (reader.hasNext()) {
-                                when (reader.nextName()) {
-                                    "id" -> id = reader.nextString()
-                                    "text" -> {
-                                        if (reader.peek() == JsonToken.NULL) {
-                                            reader.nextNull()
-                                            throw IOException("Gemini returned null translated text")
-                                        }
-                                        text = reader.nextString()
-                                    }
-                                    else -> reader.skipValue()
-                                }
-                            }
-                            reader.endObject()
-                            val key = id?.takeIf { it.isNotBlank() }
-                                ?: throw IOException("Gemini returned a translation without an ID")
-                            val value = text?.trim()?.takeIf { it.isNotEmpty() }
-                                ?: throw IOException("Gemini returned empty translated text for $key")
-                            if (output.put(key, value) != null) {
-                                throw IOException("Gemini returned duplicate translation ID: $key")
-                            }
-                        }
-                        reader.endArray()
-                    }
-                    else -> reader.skipValue()
-                }
+    try {
+        val root = JsonParser.parseString(json).takeIf { it.isJsonObject }?.asJsonObject
+            ?: throw IOException("Gemini returned invalid structured translation JSON")
+        val translations = root.getAsJsonArray("translations")
+            ?: throw IOException("Gemini returned no translations array")
+        translations.forEach { item ->
+            val obj = item.takeIf { it.isJsonObject }?.asJsonObject
+                ?: throw IOException("Gemini returned an invalid translation item")
+            val idElement = obj.get("id")
+            val textElement = obj.get("text")
+            val id = idElement?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+                ?.asString?.takeIf { it.isNotBlank() }
+                ?: throw IOException("Gemini returned a translation without an ID")
+            val translatedText = textElement
+                ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+                ?.asString?.trim()?.takeIf { it.isNotEmpty() }
+                ?: throw IOException("Gemini returned empty translated text for $id")
+            if (output.put(id, translatedText) != null) {
+                throw IOException("Gemini returned duplicate translation ID: $id")
             }
-            reader.endObject()
-        } finally {
-            reader.close()
         }
+    } catch (error: JsonParseException) {
+        throw IOException("Gemini returned malformed structured translation JSON", error)
+    } catch (error: IllegalStateException) {
+        throw IOException("Gemini returned invalid structured translation JSON", error)
     }
+}
 
 class GeminiTranslationHttpException(
     val statusCode: Int,
