@@ -18,7 +18,7 @@ jobs:
       - name: Set up Node.js for translation backend tests
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
       - name: Test secure translation backend
         working-directory: backend/translation-service
         run: |
