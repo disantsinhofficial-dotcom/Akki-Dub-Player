@@ -16,6 +16,8 @@ const WINDOW_MS = 60_000;
 const MAX_REQUESTS_PER_WINDOW = 12;
 const MAX_SEGMENTS = 40;
 const MAX_TEXT_LENGTH = 2_000;
+const MAX_TOTAL_TEXT_LENGTH = 20_000;
+const MAX_PROVIDER_RESPONSE_BYTES = 256 * 1024;
 
 type Segment = { id: string; text: string };
 type TranslationRequest = {
@@ -38,6 +40,7 @@ export function validateRequest(value: unknown): TranslationRequest {
     throw new Error("Invalid segment count");
   }
   const seen = new Set<string>();
+  let totalTextLength = 0;
   const checked = segments.map((item): Segment => {
     if (!item || typeof item !== "object") throw new Error("Invalid dialogue segment");
     const row = item as Record<string, unknown>;
@@ -47,6 +50,8 @@ export function validateRequest(value: unknown): TranslationRequest {
       throw new Error("Invalid or duplicate dialogue segment");
     }
     seen.add(row.id);
+    totalTextLength += row.text.length;
+    if (totalTextLength > MAX_TOTAL_TEXT_LENGTH) throw new Error("Dialogue text exceeds request limit");
     return { id: row.id, text: row.text };
   });
   return { source_language_tag: source, target_language_tag: target, segments: checked };
@@ -77,6 +82,39 @@ async function authenticate(req: Request): Promise<string> {
     getAppCheck().verifyToken(appCheckToken)
   ]);
   return decoded.uid;
+}
+
+
+async function readLimitedResponse(response: globalThis.Response): Promise<unknown> {
+  const declaredLength = Number(response.headers.get("content-length") ?? "0");
+  if (declaredLength > MAX_PROVIDER_RESPONSE_BYTES) {
+    throw new Error("Provider response exceeds size limit");
+  }
+  if (!response.body) throw new Error("Provider response is empty");
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_PROVIDER_RESPONSE_BYTES) {
+        await reader.cancel();
+        throw new Error("Provider response exceeds size limit");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return JSON.parse(new TextDecoder().decode(merged));
 }
 
 function buildGeminiPayload(input: TranslationRequest): object {
@@ -151,7 +189,8 @@ server.post("/v1/translate", async (req: Request, res: Response) => {
         res.status(502).json({ error: "Translation provider request failed" });
         return;
       }
-      const translated = validateGeminiResult(await response.json(), input.segments.map(s => s.id));
+      const providerPayload = await readLimitedResponse(response);
+      const translated = validateGeminiResult(providerPayload, input.segments.map(s => s.id));
       res.json({ translations: translated });
     } finally {
       clearTimeout(timeout);
