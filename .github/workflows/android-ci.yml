@@ -15,6 +15,15 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Set up Node.js for translation backend tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Test secure translation backend
+        working-directory: backend/translation-service
+        run: |
+          npm install --no-audit --no-fund
+          npm test
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
