@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import kotlin.io.path.createTempDirectory
 import java.io.File
 
 class Pcm16FileStoreTest {
@@ -28,7 +29,7 @@ class Pcm16FileStoreTest {
     }
 
     @Test fun appendsAndReadsBoundedFrameWindows() {
-        val directory = createTempDir()
+        val directory = createTempDirectory().toFile()
         val store = Pcm16FileStore.create(directory, 48_000, 2)
         try {
             store.append(shortArrayOf(1, 2, 3, 4))
@@ -42,7 +43,7 @@ class Pcm16FileStoreTest {
     }
 
     @Test fun rejectsPartialFramesAndOutOfRangeReads() {
-        val directory = createTempDir()
+        val directory = createTempDirectory().toFile()
         val store = Pcm16FileStore.create(directory, 16_000, 2)
         try {
             assertThrows(IllegalArgumentException::class.java) { store.append(shortArrayOf(1)) }
@@ -55,7 +56,7 @@ class Pcm16FileStoreTest {
     }
 
     @Test fun deleteClosesAndRemovesBackingFile() {
-        val directory = createTempDir()
+        val directory = createTempDirectory().toFile()
         val store = Pcm16FileStore.create(directory, 16_000, 1)
         val file: File = store.file
         store.append(shortArrayOf(42))
