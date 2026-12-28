@@ -160,13 +160,30 @@ internal fun parseGeminiTranslationResponse(
     try {
         val root = JsonParser.parseString(body).takeIf { it.isJsonObject }?.asJsonObject
             ?: throw IOException("Gemini returned an invalid translation response")
+        val promptFeedback = root.getAsJsonObject("promptFeedback")
+        val blockReason = promptFeedback?.get("blockReason")
+            ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+            ?.asString
+            ?.takeIf { it.isNotBlank() }
+        if (blockReason != null && blockReason != "BLOCK_REASON_UNSPECIFIED") {
+            throw IOException("Gemini blocked the translation prompt: $blockReason")
+        }
+
         val candidates = root.getAsJsonArray("candidates")
             ?: throw IOException("Gemini returned no candidates")
         if (candidates.size() == 0) throw IOException("Gemini returned no candidates")
 
-        val translations = linkedMapOf<String, String>()
         val firstCandidate = candidates[0].takeIf { it.isJsonObject }?.asJsonObject
             ?: throw IOException("Gemini returned an invalid candidate")
+        val finishReason = firstCandidate.get("finishReason")
+            ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+            ?.asString
+            ?.takeIf { it.isNotBlank() }
+        if (finishReason != null && finishReason != "STOP") {
+            throw IOException("Gemini did not complete the translation: $finishReason")
+        }
+
+        val translations = linkedMapOf<String, String>()
         val parts = firstCandidate.getAsJsonObject("content")?.getAsJsonArray("parts")
             ?: throw IOException("Gemini returned no translated dialogue parts")
         parts.forEach { partElement ->
