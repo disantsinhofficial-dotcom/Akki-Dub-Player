@@ -166,6 +166,51 @@ class AndroidHindiTtsEngine(
         }
     }
 
+
+    /** Plays a short preview through the selected installed Hindi system voice. */
+    suspend fun preview(profile: HindiVoiceProfile, text: String = "नमस्ते! यह आपकी हिंदी आवाज़ का नमूना है।") =
+        mutex.withLock {
+            require(profile.providerId == PROVIDER_ID) {
+                "The selected voice does not belong to the Android system TTS provider"
+            }
+            require(text.isNotBlank()) { "Preview text cannot be empty" }
+            val engine = ensureInitialized()
+            val voice = engine.voices.orEmpty().firstOrNull {
+                it.name == profile.id && it.locale.language.equals("hi", ignoreCase = true)
+            } ?: throw IllegalArgumentException("The selected Hindi voice is no longer installed")
+            if (requireOfflineVoice && voice.isNetworkConnectionRequired) {
+                throw IllegalArgumentException("The selected Hindi voice requires a network connection")
+            }
+            engine.setVoice(voice)
+            val utteranceId = "akki-preview-${UUID.randomUUID()}"
+            withTimeout(synthesisTimeoutMs.coerceAtMost(45_000L)) {
+                suspendCancellableCoroutine<Unit> { continuation ->
+                    engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(id: String?) = Unit
+                        override fun onDone(id: String?) {
+                            if (id == utteranceId && continuation.isActive) continuation.resume(Unit)
+                        }
+                        @Deprecated("Deprecated by Android")
+                        override fun onError(id: String?) {
+                            if (id == utteranceId && continuation.isActive) {
+                                continuation.resumeWithException(IOException("Hindi voice preview failed"))
+                            }
+                        }
+                        override fun onError(id: String?, errorCode: Int) {
+                            if (id == utteranceId && continuation.isActive) {
+                                continuation.resumeWithException(IOException("Hindi voice preview failed with code $errorCode"))
+                            }
+                        }
+                    })
+                    continuation.invokeOnCancellation { engine.stop() }
+                    val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), utteranceId)
+                    if (result != TextToSpeech.SUCCESS && continuation.isActive) {
+                        continuation.resumeWithException(IOException("Android TTS rejected the preview"))
+                    }
+                }
+            }
+        }
+
     private fun readDurationMs(file: File): Long {
         if (!file.isFile || file.length() == 0L) {
             throw IOException("Android Hindi TTS produced an empty audio file")

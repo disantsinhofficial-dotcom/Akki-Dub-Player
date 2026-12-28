@@ -151,6 +151,7 @@ private fun AkkiDubApp() {
                         Text("Remove selected Hindi audio")
                     }
                 }
+                HindiVoicePickerPanel()
                 Text("Interface theme", style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThemeChoice("Cinematic", selectedTheme == AppTheme.CINEMATIC) { selectedTheme = AppTheme.CINEMATIC }
