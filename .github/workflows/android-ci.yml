@@ -24,6 +24,8 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npm test
+      - name: Validate translation backend container build
+        run: docker build -t akki-dub-translation-service:test backend/translation-service
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
