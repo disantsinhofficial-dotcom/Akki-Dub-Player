@@ -15,13 +15,14 @@ default provider model is `gemini-3.8-flash`, listed as a stable model in the
 current Gemini model catalogue.
 
 The Android project has a provider-neutral `DialogueTranslationEngine`
-contract and an HTTPS `HttpDialogueTranslationEngine` transport. The transport
-now obtains short-lived Firebase ID and App Check tokens through injected
-suspend token providers and sends both required headers. Those providers are
-not yet wired to Firebase SDKs in the app, and the hosted endpoint has not been
-configured. The direct `GeminiDialogueTranslationEngine` is a development
-adapter and must not be selected in production because it requires a Gemini
-credential on the device.
+contract, an HTTPS `HttpDialogueTranslationEngine` transport, Firebase
+anonymous-authentication/App Check token providers, and debug/release App Check
+provider bootstraps. The existing engine factory obtains fresh tokens for
+each request. Firebase project configuration (`app/google-services.json`) and
+the hosted HTTPS endpoint remain per-project setup steps; the app does not
+ship either a Gemini API key or a production service URL. The direct
+`GeminiDialogueTranslationEngine` is a development adapter and must not be
+selected in production because it requires a Gemini credential on the device.
 
 ## Recommended production topology
 
