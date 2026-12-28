@@ -1,0 +1,21 @@
+{
+  "name": "akki-dub-translation-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test dist/server.test.js",
+    "start": "node dist/server.js"
+  },
+  "dependencies": {
+    "express": "4.21.2",
+    "firebase-admin": "13.0.2"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.0",
+    "@types/node": "22.10.5",
+    "typescript": "5.7.2"
+  }
+}
