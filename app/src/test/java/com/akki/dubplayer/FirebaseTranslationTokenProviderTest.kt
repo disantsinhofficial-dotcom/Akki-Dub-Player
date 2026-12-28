@@ -17,7 +17,7 @@ import org.mockito.Mockito
 class FirebaseTranslationTokenProviderTest {
 
     @Test
-    fun returnsIdTokenForExistingFirebaseUser() = runBlocking {
+    fun returnsIdTokenForExistingFirebaseUser(): Unit = runBlocking {
         val auth = Mockito.mock(FirebaseAuth::class.java)
         val appCheck = Mockito.mock(FirebaseAppCheck::class.java)
         val user = Mockito.mock(FirebaseUser::class.java)
@@ -33,7 +33,7 @@ class FirebaseTranslationTokenProviderTest {
     }
 
     @Test
-    fun signsInAnonymouslyWhenNoFirebaseUserExists() = runBlocking {
+    fun signsInAnonymouslyWhenNoFirebaseUserExists(): Unit = runBlocking {
         val auth = Mockito.mock(FirebaseAuth::class.java)
         val appCheck = Mockito.mock(FirebaseAppCheck::class.java)
         val user = Mockito.mock(FirebaseUser::class.java)
@@ -52,7 +52,7 @@ class FirebaseTranslationTokenProviderTest {
     }
 
     @Test
-    fun returnsAppCheckToken() = runBlocking {
+    fun returnsAppCheckToken(): Unit = runBlocking {
         val auth = Mockito.mock(FirebaseAuth::class.java)
         val appCheck = Mockito.mock(FirebaseAppCheck::class.java)
         val tokenResult = Mockito.mock(AppCheckToken::class.java)
@@ -65,7 +65,7 @@ class FirebaseTranslationTokenProviderTest {
     }
 
     @Test
-    fun rejectsEmptyFirebaseAndAppCheckTokens() = runBlocking {
+    fun rejectsEmptyFirebaseAndAppCheckTokens(): Unit = runBlocking {
         val auth = Mockito.mock(FirebaseAuth::class.java)
         val appCheck = Mockito.mock(FirebaseAppCheck::class.java)
         val user = Mockito.mock(FirebaseUser::class.java)
