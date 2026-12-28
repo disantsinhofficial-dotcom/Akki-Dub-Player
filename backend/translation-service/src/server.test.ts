@@ -31,7 +31,8 @@ test("validates exact provider translation ID coverage", () => {
       { id: "segment-0", text: "नमस्ते" }
     ] }) }] }
   }] }, ["segment-0"]);
-  assert.deepEqual(result, { "segment-0": "नमस्ते" });
+  assert.deepEqual({ ...result }, { "segment-0": "नमस्ते" });
+  assert.equal(Object.getPrototypeOf(result), null);
 });
 
 test("rejects missing provider translation IDs", () => {
