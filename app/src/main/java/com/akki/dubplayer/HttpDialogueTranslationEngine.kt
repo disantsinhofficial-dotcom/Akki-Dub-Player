@@ -14,7 +14,8 @@ import java.net.URL
  */
 class HttpDialogueTranslationEngine(
     private val endpoint: String,
-    private val bearerToken: String,
+    private val bearerTokenProvider: suspend () -> String,
+    private val appCheckTokenProvider: suspend () -> String,
     override val engineId: String = "cloud-translation-http",
     private val connectTimeoutMs: Int = 15_000,
     private val readTimeoutMs: Int = 60_000
@@ -28,19 +29,22 @@ class HttpDialogueTranslationEngine(
             "Dialogue translation endpoint must use HTTPS"
         }
         require(parsed.host.isNotBlank()) { "Dialogue translation endpoint host is required" }
-        require(bearerToken.isNotBlank()) { "Dialogue translation authorization token is required" }
         require(connectTimeoutMs > 0 && readTimeoutMs > 0) { "Network timeouts must be positive" }
     }
 
     override suspend fun translate(
         request: DialogueTranslationRequest
     ): DialogueTranslationResponse = withContext(Dispatchers.IO) {
+        val bearerToken = bearerTokenProvider()
+        val appCheckToken = appCheckTokenProvider()
+        validateTranslationAuthTokens(bearerToken, appCheckToken)
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = connectTimeoutMs
             readTimeout = readTimeoutMs
             doOutput = true
             setRequestProperty("Authorization", "Bearer $bearerToken")
+            setRequestProperty("X-Firebase-AppCheck", appCheckToken)
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Accept", "application/json")
         }
@@ -58,7 +62,7 @@ class HttpDialogueTranslationEngine(
                     "Translation service returned HTTP $status: ${body.take(500)}"
                 )
             }
-            parseResponse(body)
+            parseResponse(body, request.segments.map { it.id })
         } finally {
             connection.disconnect()
         }
@@ -101,7 +105,10 @@ class HttpDialogueTranslationEngine(
         append('"')
     }
 
-    private fun parseResponse(body: String): DialogueTranslationResponse {
+    private fun parseResponse(
+        body: String,
+        expectedIds: List<String>
+    ): DialogueTranslationResponse {
         val reader = JsonReader(body.reader()).apply { isLenient = false }
         val translations = linkedMapOf<String, String>()
         try {
@@ -127,11 +134,32 @@ class HttpDialogueTranslationEngine(
                 }
             }
             reader.endObject()
-            require(translations.isNotEmpty()) { "Translation service returned no translations" }
+            if (translations.isEmpty()) throw IOException("Translation service returned no translations")
+            validateTranslationResponseIds(translations, expectedIds)
             return DialogueTranslationResponse(translations)
         } finally {
             reader.close()
         }
+    }
+}
+
+internal fun validateTranslationAuthTokens(bearerToken: String, appCheckToken: String) {
+    if (bearerToken.isBlank()) throw IOException("Firebase ID token is unavailable")
+    if (appCheckToken.isBlank()) throw IOException("Firebase App Check token is unavailable")
+}
+
+internal fun validateTranslationResponseIds(
+    translations: Map<String, String>,
+    expectedIds: List<String>
+) {
+    if (expectedIds.size != expectedIds.toSet().size) {
+        throw IOException("Translation request contains duplicate segment IDs")
+    }
+    val expected = expectedIds.toSet()
+    val missing = expected - translations.keys
+    val unexpected = translations.keys - expected
+    if (missing.isNotEmpty() || unexpected.isNotEmpty()) {
+        throw IOException("Translation service returned mismatched segment IDs")
     }
 }
 
