@@ -49,6 +49,27 @@ class GeminiDialogueTranslationEngineTest {
     }
 
     @Test
+    fun rejectsMissingOrUnexpectedDialogueIds() {
+        val body = """{"candidates":[{"content":{"parts":[{"text":"{\"translations\":[{\"id\":\"segment-0\",\"text\":\"नमस्ते।\"}]}"}]}}]}"""
+
+        assertThrows(IOException::class.java) {
+            parseGeminiTranslationResponse(body, listOf("segment-0", "segment-1"))
+        }
+        assertThrows(IOException::class.java) {
+            parseGeminiTranslationResponse(body, listOf("different-id"))
+        }
+    }
+
+    @Test
+    fun rejectsDuplicateRequestedDialogueIds() {
+        val body = """{"candidates":[{"content":{"parts":[{"text":"{\"translations\":[{\"id\":\"segment-0\",\"text\":\"नमस्ते।\"}]}"}]}}]}"""
+
+        assertThrows(IOException::class.java) {
+            parseGeminiTranslationResponse(body, listOf("segment-0", "segment-0"))
+        }
+    }
+
+    @Test
     fun rejectsBlankTranslationText() {
         val body = """{"candidates":[{"content":{"parts":[{"text":"{\"translations\":[{\"id\":\"segment-0\",\"text\":\"   \"}]}"}]}}]}"""
 
