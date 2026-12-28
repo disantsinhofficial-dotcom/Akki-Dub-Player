@@ -154,11 +154,13 @@ export function validateGeminiResult(payload: unknown, expectedIds: string[]): R
   if (!candidate || candidate.finishReason !== "STOP" || !Array.isArray(parts)) {
     throw new Error("Provider did not complete translation");
   }
-  const output: Record<string, string> = {};
+  const output = Object.create(null) as Record<string, string>;
   for (const part of parts) {
-    if (typeof part.text !== "string") continue;
+    if (!part || typeof part !== "object" || typeof part.text !== "string") continue;
     const parsed = JSON.parse(part.text);
-    if (!Array.isArray(parsed.translations)) throw new Error("Invalid translation payload");
+    if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.translations)) {
+      throw new Error("Invalid translation payload");
+    }
     for (const row of parsed.translations) {
       if (!row || typeof row.id !== "string" || typeof row.text !== "string" ||
           !row.text.trim() || Object.hasOwn(output, row.id)) {
@@ -166,6 +168,9 @@ export function validateGeminiResult(payload: unknown, expectedIds: string[]): R
       }
       output[row.id] = row.text.trim();
     }
+  }
+  if (expectedIds.length !== new Set(expectedIds).size) {
+    throw new Error("Duplicate dialogue IDs in translation request");
   }
   const expected = new Set(expectedIds);
   const actual = Object.keys(output);
@@ -185,6 +190,11 @@ server.post("/v1/translate", async (req: Request, res: Response) => {
     const input = validateRequest(req.body);
     await enforceQuota(uid);
     const abort = new AbortController();
+    const cancelIfClientDisconnects = () => {
+      if (!res.writableEnded) abort.abort();
+    };
+    req.on("aborted", cancelIfClientDisconnects);
+    res.on("close", cancelIfClientDisconnects);
     const timeout = setTimeout(() => abort.abort(), 60_000);
     try {
       const response = await fetch(
@@ -205,8 +215,11 @@ server.post("/v1/translate", async (req: Request, res: Response) => {
       res.json({ translations: translated });
     } finally {
       clearTimeout(timeout);
+      req.off("aborted", cancelIfClientDisconnects);
+      res.off("close", cancelIfClientDisconnects);
     }
   } catch (error) {
+    if (res.destroyed || res.headersSent) return;
     const message = error instanceof Error ? error.message : "";
     if (message === "UNAUTHORIZED") res.status(401).json({ error: "Authentication required" });
     else if (message === "RATE_LIMITED") res.status(429).json({ error: "Translation limit reached" });
