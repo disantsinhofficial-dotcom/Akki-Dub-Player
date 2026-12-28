@@ -2,15 +2,26 @@
 
 ## Current state
 
-The Android project already has a provider-neutral `DialogueTranslationEngine`
-contract and an HTTPS `HttpDialogueTranslationEngine` transport. The
-`GeminiDialogueTranslationEngine` is a direct Developer API adapter and must
-not be selected by a production app build because that would require a Gemini
-credential on the device.
+The repository contains a Node.js/TypeScript translation service under
+`backend/translation-service`. Its Cloud Run container verifies Firebase ID
+tokens and Firebase App Check tokens, applies a Firestore-backed per-user quota,
+bounds request and provider-response sizes, and validates complete translation
+coverage and successful provider completion.
 
-There is no backend service in this repository yet. Do not treat the HTTP
-adapter as a hosted service and do not point the app at an unauthenticated
-public Gemini proxy.
+The backend source is implemented but **not deployed**. Firebase Authentication,
+Firebase App Check, Firestore, Cloud Run, Secret Manager, and a live Gemini
+endpoint still require project configuration and deployment smoke tests. The
+default provider model is `gemini-3.8-flash`, listed as a stable model in the
+current Gemini model catalogue.
+
+The Android project has a provider-neutral `DialogueTranslationEngine`
+contract and an HTTPS `HttpDialogueTranslationEngine` transport. The transport
+now obtains short-lived Firebase ID and App Check tokens through injected
+suspend token providers and sends both required headers. Those providers are
+not yet wired to Firebase SDKs in the app, and the hosted endpoint has not been
+configured. The direct `GeminiDialogueTranslationEngine` is a development
+adapter and must not be selected in production because it requires a Gemini
+credential on the device.
 
 ## Recommended production topology
 
@@ -59,8 +70,9 @@ public Gemini proxy.
 4. Verify rejected unauthenticated requests, rejected invalid App Check
    requests, quota enforcement, key redaction, and successful Hindi
    translation using non-sensitive test dialogue.
-5. Configure the Android app to use the HTTPS backend through the existing
-   `HttpDialogueTranslationEngine`; never ship the direct Gemini key adapter.
+5. Connect Firebase Authentication and App Check token providers to the
+   existing `HttpDialogueTranslationEngine`, configure its HTTPS endpoint, and
+   verify the full request flow. Never ship the direct Gemini key adapter.
 6. Run device tests and confirm the key cannot be extracted from the APK.
 
 ## Current limitation
