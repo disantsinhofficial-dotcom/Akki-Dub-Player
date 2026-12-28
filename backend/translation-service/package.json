@@ -3,10 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "npm run build && node --test dist/server.test.js",
+    "test": "npm run build && node --test --import ./dist/test-setup.js dist/server.test.js",
     "start": "node dist/server.js"
   },
   "dependencies": {
