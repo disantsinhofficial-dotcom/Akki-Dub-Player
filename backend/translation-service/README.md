@@ -6,7 +6,7 @@ shipping the Gemini API key in the Android app.
 ## Required runtime configuration
 
 - `GEMINI_API_KEY`: injected from Google Secret Manager as a Cloud Run secret.
-- `GEMINI_MODEL`: optional model override; defaults to `gemini-2.5-flash`.
+- `GEMINI_MODEL`: optional model override; defaults to `gemini-3.8-flash`.
 - Cloud Run service identity must have only the Secret Manager accessor role on
   the specific Gemini secret and Firestore access required for rate limits.
 - Firebase Admin uses the Cloud Run service identity to verify Firebase ID
