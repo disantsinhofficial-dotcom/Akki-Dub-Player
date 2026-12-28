@@ -4,6 +4,7 @@ import com.google.android.gms.tasks.Task
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.appcheck.FirebaseAppCheck
 import java.io.IOException
+import java.util.concurrent.Executor
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -35,7 +36,7 @@ class FirebaseTranslationTokenProvider(
 
 private suspend fun <T> Task<T>.awaitResult(): T =
     suspendCancellableCoroutine { continuation ->
-        addOnCompleteListener { task ->
+        addOnCompleteListener(Executor { command -> command.run() }) { task ->
             if (!continuation.isActive) return@addOnCompleteListener
             if (task.isSuccessful) {
                 continuation.resume(task.result)
