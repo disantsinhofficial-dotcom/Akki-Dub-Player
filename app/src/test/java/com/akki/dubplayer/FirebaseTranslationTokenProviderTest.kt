@@ -1,7 +1,7 @@
 package com.akki.dubplayer
 
 import com.google.android.gms.tasks.Tasks
-import com.google.firebase.appcheck.AppCheckTokenResult
+import com.google.firebase.appcheck.AppCheckToken
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.auth.AuthResult
 import com.google.firebase.auth.FirebaseAuth
@@ -55,7 +55,7 @@ class FirebaseTranslationTokenProviderTest {
     fun returnsAppCheckToken() = runBlocking {
         val auth = Mockito.mock(FirebaseAuth::class.java)
         val appCheck = Mockito.mock(FirebaseAppCheck::class.java)
-        val tokenResult = Mockito.mock(AppCheckTokenResult::class.java)
+        val tokenResult = Mockito.mock(AppCheckToken::class.java)
         Mockito.`when`(appCheck.getAppCheckToken(false)).thenReturn(Tasks.forResult(tokenResult))
         Mockito.`when`(tokenResult.token).thenReturn("app-check-token")
 
@@ -70,7 +70,7 @@ class FirebaseTranslationTokenProviderTest {
         val appCheck = Mockito.mock(FirebaseAppCheck::class.java)
         val user = Mockito.mock(FirebaseUser::class.java)
         val idToken = Mockito.mock(GetTokenResult::class.java)
-        val appCheckToken = Mockito.mock(AppCheckTokenResult::class.java)
+        val appCheckToken = Mockito.mock(AppCheckToken::class.java)
         Mockito.`when`(auth.currentUser).thenReturn(user)
         Mockito.`when`(user.getIdToken(false)).thenReturn(Tasks.forResult(idToken))
         Mockito.`when`(idToken.token).thenReturn(" ")
