@@ -42,6 +42,28 @@ test("rejects missing provider translation IDs", () => {
   }] }, ["segment-0", "segment-1"]));
 });
 
+test("rejects a prompt blocked by Gemini safety feedback", () => {
+  assert.throws(() => validateGeminiResult({
+    promptFeedback: { blockReason: "SAFETY" },
+    candidates: []
+  }, ["segment-0"]));
+});
+
+test("rejects incomplete and safety-stopped candidates", () => {
+  const parts = [{ text: JSON.stringify({ translations: [
+    { id: "segment-0", text: "नमस्ते" }
+  ] }) }];
+  assert.throws(() => validateGeminiResult({
+    candidates: [{ finishReason: "MAX_TOKENS", content: { parts } }]
+  }, ["segment-0"]));
+  assert.throws(() => validateGeminiResult({
+    candidates: [{ finishReason: "SAFETY", content: { parts } }]
+  }, ["segment-0"]));
+  assert.throws(() => validateGeminiResult({
+    candidates: [{ content: { parts } }]
+  }, ["segment-0"]));
+});
+
 test("rejects total dialogue text above request budget", () => {
   assert.throws(() => validateRequest({
     source_language_tag: "en-US", target_language_tag: "hi-IN",
