@@ -50,11 +50,11 @@ class DubbingExportPipeline(
                     "Decoded dialogue format must match the streaming output."
                 }
                 val sourceFrames = decoded.samples.size / channelCount
-                val outputFrames = kotlin.math.ceil(
-                    sourceFrames.toDouble() / clip.playbackSpeed.toDouble()
-                ).toLong()
-                val startFrame = Math.multiplyExact(clip.timelineStartMs, sampleRateHz.toLong()) / 1_000L
-                Math.addExact(startFrame, outputFrames)
+                timelineBoundedDialogueEndFrame(
+                    sourceFrames = sourceFrames.toLong(),
+                    clip = clip,
+                    sampleRateHz = sampleRateHz
+                )
             } ?: 0L
         )
         return exportStreaming(
@@ -150,14 +150,11 @@ class DubbingExportPipeline(
             original.frameCount,
             manifest.clips.maxOfOrNull { clip ->
                 val store = dialogueStores.getValue(clip.dialogueId)
-                val outputFrames = kotlin.math.ceil(
-                    store.frameCount / clip.playbackSpeed.toDouble()
-                ).toLong()
-                val startFrame = Math.multiplyExact(
-                    clip.timelineStartMs,
-                    original.sampleRateHz.toLong()
-                ) / 1_000L
-                Math.addExact(startFrame, outputFrames)
+                timelineBoundedDialogueEndFrame(
+                    sourceFrames = store.frameCount,
+                    clip = clip,
+                    sampleRateHz = original.sampleRateHz
+                )
             } ?: 0L
         )
         return exportStreaming(

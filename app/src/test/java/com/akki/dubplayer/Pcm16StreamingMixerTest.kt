@@ -15,6 +15,24 @@ class Pcm16StreamingMixerTest {
     private fun clip(id: String, start: Long = 0, end: Long = 4, speed: Float = 1f, gain: Float = 1f) =
         DubbingRenderClip(id, "speaker", "file://$id", start, 4, speed, end, gain)
 
+    @Test fun exportFrameCountRespectsDeclaredTimelineEndWhenDecodedAudioIsLonger() {
+        val declaredClip = clip("a", start = 1, end = 3)
+        assertEquals(3L, timelineBoundedDialogueEndFrame(
+            sourceFrames = 10L,
+            clip = declaredClip,
+            sampleRateHz = 1000
+        ))
+    }
+
+    @Test fun exportFrameCountUsesDecodedDurationWhenItEndsBeforeTimelineLimit() {
+        val declaredClip = clip("a", start = 1, end = 10)
+        assertEquals(3L, timelineBoundedDialogueEndFrame(
+            sourceFrames = 2L,
+            clip = declaredClip,
+            sampleRateHz = 1000
+        ))
+    }
+
     @Test fun chunkedOutputMatchesExistingMixerAcrossChunkBoundaries() = runBlocking {
         val source = shortArrayOf(1000, 1000, 1000, 1000, 1000, 1000)
         val clips = listOf(clip("a", start = 1, end = 3, speed = 2f))

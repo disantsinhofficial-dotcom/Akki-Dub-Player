@@ -20,6 +20,26 @@ internal fun timelineBoundedDialogueWindow(
     return startFrame to minOf(sourceLimitedFrames, timelineLimitedFrames)
 }
 
+/**
+ * Calculates the exclusive output end frame using the same source-duration and
+ * declared-timeline clipping rules as both PCM mixers. Export frame counts must
+ * match the exact number of frames the producer will emit.
+ */
+internal fun timelineBoundedDialogueEndFrame(
+    sourceFrames: Long,
+    clip: DubbingRenderClip,
+    sampleRateHz: Int
+): Long {
+    val (startFrame, outputFrames) = timelineBoundedDialogueWindow(
+        sourceFrames = sourceFrames,
+        playbackSpeed = clip.playbackSpeed,
+        timelineStartMs = clip.timelineStartMs,
+        timelineEndMs = clip.timelineEndMs,
+        sampleRateHz = sampleRateHz
+    )
+    return Math.addExact(startFrame, outputFrames)
+}
+
 /** Decoded mono/stereo PCM16 samples for one generated Hindi dialogue. */
 data class DecodedDialoguePcm(
     val dialogueId: String,
