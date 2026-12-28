@@ -72,3 +72,21 @@ test("rejects total dialogue text above request budget", () => {
     }))
   }));
 });
+
+test("rejects duplicate expected IDs before validating provider output", () => {
+  const payload = { candidates: [{ finishReason: "STOP",
+    content: { parts: [{ text: JSON.stringify({ translations: [
+      { id: "segment-0", text: "नमस्ते" }
+    ] }) }] }
+  }] };
+  assert.throws(() => validateGeminiResult(payload, ["segment-0", "segment-0"]));
+});
+
+test("safely handles prototype-like dialogue IDs", () => {
+  const result = validateGeminiResult({ candidates: [{ finishReason: "STOP",
+    content: { parts: [{ text: JSON.stringify({ translations: [
+      { id: "__proto__", text: "सुरक्षित" }
+    ] }) }] }
+  }] }, ["__proto__"]);
+  assert.equal(result["__proto__"], "सुरक्षित");
+});
