@@ -125,7 +125,7 @@ function buildGeminiPayload(input: TranslationRequest): object {
     contents: [{ role: "user", parts: [{ text:
       `Translate from ${input.source_language_tag} to ${input.target_language_tag}. Dialogue data (JSON): ${JSON.stringify(input.segments)}`
     }] }],
-    generationConfig: { responseMimeType: "application/json", responseSchema: {
+    generationConfig: { responseMimeType: "application/json", responseJsonSchema: {
       type: "OBJECT",
       properties: { translations: { type: "ARRAY", items: { type: "OBJECT",
         properties: { id: { type: "STRING" }, text: { type: "STRING" } },
