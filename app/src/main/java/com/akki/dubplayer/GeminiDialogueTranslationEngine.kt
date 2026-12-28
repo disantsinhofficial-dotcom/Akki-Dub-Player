@@ -61,7 +61,7 @@ class GeminiDialogueTranslationEngine(
                     "Gemini API returned HTTP $status: $safeBody"
                 )
             }
-            parseResponse(body)
+            parseResponse(body, request.segments.map { it.id })
         } finally {
             connection.disconnect()
         }
@@ -70,8 +70,8 @@ class GeminiDialogueTranslationEngine(
     private fun buildRequestJson(request: DialogueTranslationRequest): String =
         buildGeminiTranslationRequestJson(request)
 
-    private fun parseResponse(body: String): DialogueTranslationResponse =
-        parseGeminiTranslationResponse(body)
+    private fun parseResponse(body: String, expectedIds: List<String>): DialogueTranslationResponse =
+        parseGeminiTranslationResponse(body, expectedIds)
 
     companion object {
         const val DEFAULT_MODEL = "gemini-3.8-flash"
@@ -153,7 +153,10 @@ internal fun buildGeminiTranslationRequestJson(
     return Gson().toJson(root)
 }
 
-internal fun parseGeminiTranslationResponse(body: String): DialogueTranslationResponse {
+internal fun parseGeminiTranslationResponse(
+    body: String,
+    expectedIds: List<String>? = null
+): DialogueTranslationResponse {
     try {
         val root = JsonParser.parseString(body).takeIf { it.isJsonObject }?.asJsonObject
             ?: throw IOException("Gemini returned an invalid translation response")
@@ -175,6 +178,18 @@ internal fun parseGeminiTranslationResponse(body: String): DialogueTranslationRe
             parseGeminiTranslationJson(textElement.asString, translations)
         }
         if (translations.isEmpty()) throw IOException("Gemini returned no translated dialogue")
+        expectedIds?.let { ids ->
+            if (ids.size != ids.toSet().size) {
+                throw IOException("Translation request contains duplicate dialogue IDs")
+            }
+            val expected = ids.toSet()
+            val actual = translations.keys
+            val missing = expected - actual
+            val unexpected = actual - expected
+            if (missing.isNotEmpty() || unexpected.isNotEmpty()) {
+                throw IOException("Gemini translation IDs do not match the request (missing=" + missing.size + ", unexpected=" + unexpected.size + ")")
+            }
+        }
         return DialogueTranslationResponse(translations)
     } catch (error: JsonParseException) {
         throw IOException("Gemini returned malformed translation JSON", error)
