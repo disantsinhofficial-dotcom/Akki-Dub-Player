@@ -74,7 +74,7 @@ class GeminiDialogueTranslationEngine(
         parseGeminiTranslationResponse(body)
 
     companion object {
-        const val DEFAULT_MODEL = "gemini-2.5-flash"
+        const val DEFAULT_MODEL = "gemini-3.8-flash"
         private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
     }
 }
