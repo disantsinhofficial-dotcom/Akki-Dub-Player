@@ -41,3 +41,12 @@ test("rejects missing provider translation IDs", () => {
     ] }) }] }
   }] }, ["segment-0", "segment-1"]));
 });
+
+test("rejects total dialogue text above request budget", () => {
+  assert.throws(() => validateRequest({
+    source_language_tag: "en-US", target_language_tag: "hi-IN",
+    segments: Array.from({ length: 11 }, (_, i) => ({
+      id: `s${i}`, text: "x".repeat(2_000)
+    }))
+  }));
+});
