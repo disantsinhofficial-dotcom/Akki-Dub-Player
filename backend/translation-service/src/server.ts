@@ -10,7 +10,7 @@ const server = express();
 server.disable("x-powered-by");
 server.use(express.json({ limit: "64kb", strict: true }));
 
-const MODEL = process.env.GEMINI_MODEL ?? "gemini-2.5-flash";
+const MODEL = process.env.GEMINI_MODEL ?? "gemini-3.8-flash";
 const API_KEY = process.env.GEMINI_API_KEY;
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS_PER_WINDOW = 12;
@@ -77,11 +77,17 @@ async function authenticate(req: Request): Promise<string> {
     throw new Error("UNAUTHORIZED");
   }
   const idToken = authHeader.slice("Bearer ".length);
-  const [decoded] = await Promise.all([
-    getAuth().verifyIdToken(idToken, true),
-    getAppCheck().verifyToken(appCheckToken)
-  ]);
-  return decoded.uid;
+  try {
+    const [decoded] = await Promise.all([
+      getAuth().verifyIdToken(idToken, true),
+      getAppCheck().verifyToken(appCheckToken)
+    ]);
+    return decoded.uid;
+  } catch {
+    // Invalid, expired, revoked, or forged tokens are authentication failures,
+    // not provider outages. Do not expose Firebase verification details.
+    throw new Error("UNAUTHORIZED");
+  }
 }
 
 
@@ -139,12 +145,17 @@ function buildGeminiPayload(input: TranslationRequest): object {
 export function validateGeminiResult(payload: unknown, expectedIds: string[]): Record<string, string> {
   if (!payload || typeof payload !== "object") throw new Error("Invalid provider response");
   const root = payload as any;
+  const blockReason = root.promptFeedback?.blockReason;
+  if (blockReason !== undefined && blockReason !== "BLOCK_REASON_UNSPECIFIED") {
+    throw new Error("Provider blocked the translation prompt");
+  }
   const candidate = root.candidates?.[0];
-  if (!candidate || candidate.finishReason && candidate.finishReason !== "STOP") {
+  const parts = candidate?.content?.parts;
+  if (!candidate || candidate.finishReason !== "STOP" || !Array.isArray(parts)) {
     throw new Error("Provider did not complete translation");
   }
   const output: Record<string, string> = {};
-  for (const part of candidate.content?.parts ?? []) {
+  for (const part of parts) {
     if (typeof part.text !== "string") continue;
     const parsed = JSON.parse(part.text);
     if (!Array.isArray(parsed.translations)) throw new Error("Invalid translation payload");
