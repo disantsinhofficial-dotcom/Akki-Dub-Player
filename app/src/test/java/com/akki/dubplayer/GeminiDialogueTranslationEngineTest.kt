@@ -40,6 +40,34 @@ class GeminiDialogueTranslationEngineTest {
     }
 
     @Test
+    fun rejectsTruncatedCandidateResponse() {
+        val body = """{"candidates":[{"finishReason":"MAX_TOKENS","content":{"parts":[{"text":"{\\"translations\\":[{\\"id\\":\\"segment-0\\",\\"text\\":\\"नमस्ते\\"}]}"}]}}]}"""
+
+        assertThrows(IOException::class.java) {
+            parseGeminiTranslationResponse(body)
+        }
+    }
+
+    @Test
+    fun rejectsSafetyBlockedCandidateResponse() {
+        val body = """{"candidates":[{"finishReason":"SAFETY","content":{"parts":[]}}]}"""
+
+        assertThrows(IOException::class.java) {
+            parseGeminiTranslationResponse(body)
+        }
+    }
+
+    @Test
+    fun rejectsPromptBlockedByGemini() {
+        val body = """{"promptFeedback":{"blockReason":"SAFETY"},"candidates":[]}"""
+
+        assertThrows(IOException::class.java) {
+            parseGeminiTranslationResponse(body)
+        }
+    }
+
+
+    @Test
     fun rejectsDuplicateDialogueIds() {
         val body = """{"candidates":[{"content":{"parts":[{"text":"{\"translations\":[{\"id\":\"segment-0\",\"text\":\"पहला\"},{\"id\":\"segment-0\",\"text\":\"दूसरा\"}]}"}]}}]}"""
 
