@@ -3,6 +3,7 @@ package com.akki.dubplayer
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import kotlin.io.path.createTempDirectory
 
 class Pcm16StreamingMixerTest {
     private fun manifest(
@@ -91,7 +92,7 @@ class Pcm16StreamingMixerTest {
         assertEquals(true, failure.isFailure)
     }
     @Test fun fileBackedChunkMixMatchesDecodedArrayMixer() = runBlocking {
-        val directory = createTempDir()
+        val directory = createTempDirectory().toFile()
         val originalStore = Pcm16FileStore.create(directory, 1000, 1)
         val dialogueStore = Pcm16FileStore.create(directory, 1000, 1)
         try {
@@ -129,7 +130,7 @@ class Pcm16StreamingMixerTest {
     }
 
     @Test fun fileBackedMixerAddsSilenceAfterSourceEnds() = runBlocking {
-        val directory = createTempDir()
+        val directory = createTempDirectory().toFile()
         val originalStore = Pcm16FileStore.create(directory, 1000, 1)
         val dialogueStore = Pcm16FileStore.create(directory, 1000, 1)
         try {
@@ -172,7 +173,7 @@ class Pcm16StreamingMixerTest {
     }
 
     @Test fun fileBackedMixerClipsDialogueAtDeclaredTimelineEnd() = runBlocking {
-        val directory = createTempDir()
+        val directory = createTempDirectory().toFile()
         val originalStore = Pcm16FileStore.create(directory, 1000, 1)
         val dialogueStore = Pcm16FileStore.create(directory, 1000, 1)
         try {
