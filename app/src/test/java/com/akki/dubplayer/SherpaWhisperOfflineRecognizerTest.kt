@@ -4,10 +4,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.nio.file.Files
 
 class SherpaWhisperOfflineRecognizerTest {
     @Test fun rejectsMissingModelFilesBeforeNativeRecognizerInitialization() {
-        val root = createTempDir(prefix = "akki-whisper-missing-")
+        val root = Files.createTempDirectory("akki-whisper-missing-").toFile()
         try {
             val files = WhisperTinyEnglishModelFiles(
                 File(root, WhisperTinyEnglishModelStore.ENCODER_FILE),
