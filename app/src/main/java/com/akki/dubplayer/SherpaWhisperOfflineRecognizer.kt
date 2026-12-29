@@ -45,28 +45,32 @@ class SherpaWhisperOfflineRecognizer(
         recognizer = OfflineRecognizer(config)
     }
 
-    @Synchronized
+    private val nativeLock = Any()
+
     suspend fun transcribe(samples: FloatArray): WhisperOfflineRecognition = withContext(Dispatchers.Default) {
         require(samples.isNotEmpty()) { "Whisper audio window is empty." }
         require(samples.all { it.isFinite() }) { "Whisper audio contains non-finite samples." }
-        val stream = recognizer.createStream()
-        try {
-            stream.acceptWaveform(samples, Pcm16WhisperAudioWindowReader.WHISPER_SAMPLE_RATE_HZ)
-            recognizer.decode(stream)
-            val result = recognizer.getResult(stream)
-            WhisperOfflineRecognition(
-                text = result.text.trim(),
-                tokens = result.tokens.toList(),
-                timestampsSeconds = result.timestamps.toList()
-            )
-        } finally {
-            stream.release()
+        synchronized(nativeLock) {
+            val stream = recognizer.createStream()
+            try {
+                stream.acceptWaveform(samples, Pcm16WhisperAudioWindowReader.WHISPER_SAMPLE_RATE_HZ)
+                recognizer.decode(stream)
+                val result = recognizer.getResult(stream)
+                WhisperOfflineRecognition(
+                    text = result.text.trim(),
+                    tokens = result.tokens.toList(),
+                    timestampsSeconds = result.timestamps.toList()
+                )
+            } finally {
+                stream.release()
+            }
         }
     }
 
-    @Synchronized
     override fun close() {
-        recognizer.release()
+        synchronized(nativeLock) {
+            recognizer.release()
+        }
     }
 }
 
