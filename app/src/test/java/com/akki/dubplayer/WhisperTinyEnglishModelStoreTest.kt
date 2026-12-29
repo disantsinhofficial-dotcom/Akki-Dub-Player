@@ -1,6 +1,7 @@
 package com.akki.dubplayer
 
 import java.io.File
+import java.nio.file.Files
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -8,7 +9,7 @@ import org.junit.Test
 class WhisperTinyEnglishModelStoreTest {
     @Test
     fun modelIsNotInstalledUntilAllThreeFilesExistAndAreNonEmpty() {
-        val directory = createTempDir(prefix = "akki-whisper-model")
+        val directory = Files.createTempDirectory("akki-whisper-model").toFile()
         try {
             val files = WhisperTinyEnglishModelFiles(
                 encoder = File(directory, WhisperTinyEnglishModelStore.ENCODER_FILE),
