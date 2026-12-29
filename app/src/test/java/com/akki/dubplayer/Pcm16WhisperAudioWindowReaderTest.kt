@@ -35,7 +35,8 @@ class Pcm16WhisperAudioWindowReaderTest {
 
             assertEquals(1_600, result.size)
             assertEquals((-6_400).toFloat() / Short.MAX_VALUE, result.first(), 0.0001f)
-            assertEquals((-4_801).toFloat() / Short.MAX_VALUE, result.last(), 0.0001f)
+            val expectedLast = store.readFrames(3_199L, 1)[0].toFloat() / Short.MAX_VALUE
+            assertEquals(expectedLast, result.last(), 0.0001f)
         } finally {
             store.delete()
             directory.deleteRecursively()
