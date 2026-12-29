@@ -152,6 +152,7 @@ private fun AkkiDubApp() {
                     }
                 }
                 HindiVoicePickerPanel()
+                WhisperModelSetupPanel()
                 Text("Interface theme", style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThemeChoice("Cinematic", selectedTheme == AppTheme.CINEMATIC) { selectedTheme = AppTheme.CINEMATIC }
