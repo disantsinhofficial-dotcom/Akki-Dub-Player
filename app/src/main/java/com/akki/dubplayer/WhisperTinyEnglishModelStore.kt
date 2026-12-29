@@ -55,6 +55,7 @@ class WhisperTinyEnglishModelStore(
         destination: File,
         onProgress: (String, Long, Long?) -> Unit
     ) {
+        val coroutineContext = currentCoroutineContext()
         val temporary = File(destination.parentFile, "${destination.name}.download")
         temporary.delete()
         val connection = (URL(model.url).openConnection() as HttpURLConnection).apply {
@@ -76,7 +77,7 @@ class WhisperTinyEnglishModelStore(
                 FileOutputStream(temporary).buffered().use { output ->
                     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                     while (true) {
-                        currentCoroutineContext().ensureActive()
+                        coroutineContext.ensureActive()
                         val count = input.read(buffer)
                         if (count < 0) break
                         output.write(buffer, 0, count)
