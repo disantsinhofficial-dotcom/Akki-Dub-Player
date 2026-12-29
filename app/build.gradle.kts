@@ -59,7 +59,7 @@ dependencies {
     implementation("com.google.code.gson:gson:2.11.0")
 
     // Offline speech recognition; model files are downloaded separately at runtime.
-    implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v2.0.4")
+    implementation("com.github.k2-fsa:sherpa-onnx:v2.0.4")
 
     val firebaseBom = platform("com.google.firebase:firebase-bom:35.3.0")
     implementation(firebaseBom)
