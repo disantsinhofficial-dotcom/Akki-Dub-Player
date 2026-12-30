@@ -8,8 +8,8 @@ import java.io.IOException
 
 /**
  * Connects Sherpa-ONNX Whisper to the existing transcription contract.
- * Audio is decoded to temporary file-backed PCM and each requested window
- * is converted to mono 16 kHz before native recognition.
+ * A batch decodes its shared extracted soundtrack once, then reads each
+ * requested 16 kHz mono window from the same temporary file-backed PCM store.
  */
 class SherpaWhisperSpeechTranscriptionEngine(
     context: Context,
@@ -25,11 +25,23 @@ class SherpaWhisperSpeechTranscriptionEngine(
 
     override suspend fun transcribe(
         request: SpeechTranscriptionRequest
-    ): SpeechTranscriptionResponse {
-        require(request.languageTag.substringBefore('-').equals("en", ignoreCase = true)) {
+    ): SpeechTranscriptionResponse = transcribeBatch(listOf(request)).single()
+
+    override suspend fun transcribeBatch(
+        requests: List<SpeechTranscriptionRequest>,
+        onProgress: (completedChunks: Int, totalChunks: Int) -> Unit
+    ): List<SpeechTranscriptionResponse> {
+        require(requests.isNotEmpty()) { "Transcription batch has no audio chunks." }
+        require(requests.all { it.audioFilePath == requests.first().audioFilePath }) {
+            "Whisper batch must reference one shared extracted audio file."
+        }
+        require(requests.all {
+            it.languageTag.substringBefore('-').equals("en", ignoreCase = true)
+        }) {
             "The installed Whisper Tiny model supports English transcription only."
         }
-        val source = File(request.audioFilePath)
+
+        val source = File(requests.first().audioFilePath)
         require(source.isFile && source.canRead()) {
             "The extracted movie audio file is unavailable."
         }
@@ -37,16 +49,19 @@ class SherpaWhisperSpeechTranscriptionEngine(
         var pcm: Pcm16FileStore? = null
         try {
             pcm = decoder.decodeToFile(appContext, Uri.fromFile(source), appContext.cacheDir)
-            val samples = windowReader.readWindow(pcm, request.chunkStartMs, request.chunkEndMs)
-            val result = recognizer.transcribe(samples)
-            val dialogue = WhisperTranscriptMapper.toDialogue(
-                result,
-                request.chunkEndMs - request.chunkStartMs
-            )
-            return SpeechTranscriptionResponse(
-                detectedLanguageTag = "en-US",
-                dialogue = listOfNotNull(dialogue)
-            )
+            requests.mapIndexed { index, request ->
+                val samples = windowReader.readWindow(pcm, request.chunkStartMs, request.chunkEndMs)
+                val result = recognizer.transcribe(samples)
+                val dialogue = WhisperTranscriptMapper.toDialogue(
+                    result,
+                    request.chunkEndMs - request.chunkStartMs
+                )
+                onProgress(index + 1, requests.size)
+                SpeechTranscriptionResponse(
+                    detectedLanguageTag = "en-US",
+                    dialogue = listOfNotNull(dialogue)
+                )
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: IOException) {

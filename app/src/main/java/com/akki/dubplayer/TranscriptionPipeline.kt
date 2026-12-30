@@ -3,8 +3,8 @@ package com.akki.dubplayer
 /**
  * Runs the extracted-audio chunk plan through a selected recognition engine.
  *
- * Engine timestamps are interpreted as chunk-local milliseconds. Results are
- * mapped back to the movie timeline and repeated boundary phrases are merged.
+ * Engines may batch preparation (for example, decoding shared source audio
+ * once) while the pipeline retains timeline mapping and overlap de-duplication.
  */
 class TranscriptionPipeline {
 
@@ -18,15 +18,20 @@ class TranscriptionPipeline {
         require(job.requests.all { it.audioFilePath == job.audioFilePath }) {
             "Every chunk must reference the job audio file"
         }
+        job.requests.forEach {
+            require(it.chunkEndMs <= job.durationMs) {
+                "Transcription chunk exceeds the extracted audio duration"
+            }
+        }
+
+        val responses = engine.transcribeBatch(job.requests, onProgress)
+        require(responses.size == job.requests.size) {
+            "Transcription engine returned a different number of chunk responses"
+        }
 
         val collected = mutableListOf<TranscribedDialogue>()
         val detectedLanguages = mutableListOf<String>()
-
-        job.requests.forEachIndexed { index, request ->
-            require(request.chunkEndMs <= job.durationMs) {
-                "Transcription chunk exceeds the extracted audio duration"
-            }
-            val response = engine.transcribe(request)
+        job.requests.zip(responses).forEachIndexed { index, (request, response) ->
             response.detectedLanguageTag
                 ?.takeIf { it.isNotBlank() }
                 ?.let(detectedLanguages::add)
@@ -45,7 +50,6 @@ class TranscriptionPipeline {
                 ) ?: return@forEach
                 collected += absolute
             }
-            onProgress(index + 1, job.requests.size)
         }
 
         val transcript = TranscriptionSegmentDeduplicator.merge(collected)
@@ -56,7 +60,7 @@ class TranscriptionPipeline {
                 .eachCount()
                 .maxByOrNull { it.value }
                 ?.key,
-            completedChunks = job.requests.size,
+            completedChunks = responses.size,
             totalChunks = job.requests.size
         )
     }
