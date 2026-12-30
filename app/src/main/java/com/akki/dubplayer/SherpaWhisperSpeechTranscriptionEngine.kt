@@ -49,7 +49,7 @@ class SherpaWhisperSpeechTranscriptionEngine(
         var pcm: Pcm16FileStore? = null
         try {
             pcm = decoder.decodeToFile(appContext, Uri.fromFile(source), appContext.cacheDir)
-            requests.mapIndexed { index, request ->
+            return requests.mapIndexed { index, request ->
                 val samples = windowReader.readWindow(pcm, request.chunkStartMs, request.chunkEndMs)
                 val result = recognizer.transcribe(samples)
                 val dialogue = WhisperTranscriptMapper.toDialogue(
