@@ -55,6 +55,37 @@ class HindiDubbingPreparationPipelineTest {
     }
 
     @Test
+    fun analysisExposesDetectedCharactersBeforeVoiceAssignment() = runBlocking {
+        val audio = File.createTempFile("akki-analysis-stage", ".m4a")
+        try {
+            val project = DubbingProject("movie-analysis", "content://movie/1", mode = DubbingMode.OFFLINE)
+            val pipeline = HindiDubbingPreparationPipeline(
+                extractAudio = { _, _ -> ExtractedAudio(audio, "audio/mp4a-latm", 5_000L, 10) }
+            )
+            val analysis = pipeline.analyze(
+                context = Mockito.mock(Context::class.java),
+                sourceVideoUri = mockMovieUri(),
+                project = project,
+                transcriptionEngine = FakeTranscriptionEngine(),
+                diarizationEngine = FakeDiarizationEngine(),
+                translationEngine = FakeTranslationEngine()
+            )
+            assertEquals(listOf("speaker-a"), analysis.diarization.speakers.map { it.id })
+            assertEquals("Namaste!", analysis.translation.dialogue.single().translatedText)
+            assertEquals("speaker-a", analysis.project.segments.single().speakerId)
+            assertTrue(analysis.project.speakers.single().voiceId == null)
+            assertFalse(audio.exists())
+
+            val voice = HindiVoiceProfile("hindi-female-1", "android-system-tts", "hi-IN")
+            val prepared = pipeline.assignVoices(analysis, mapOf("speaker-a" to voice))
+            assertEquals("hindi-female-1", prepared.project.speakers.single().voiceId)
+            assertEquals("hindi-female-1", prepared.voiceRequests.single().voiceProfile.id)
+        } finally {
+            audio.delete()
+        }
+    }
+
+    @Test
     fun reportsPreparationStagesInOrderWithCompletedBoundaries() = runBlocking {
         val audio = File.createTempFile("akki-preparation-progress", ".m4a")
         try {
