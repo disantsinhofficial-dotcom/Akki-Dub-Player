@@ -139,7 +139,7 @@ class SherpaOnnxSpeakerDiarizationEngineTest {
             )
         )
 
-        assertEquals("speaker-unverified", result.assignments.single().speakerId)
+        assertEquals("speaker-unverified-short", result.assignments.single().speakerId)
         assertEquals(0, runtime.computedEmbeddings)
         assertTrue(runtime.closed)
         assertFalse(pcm.file.exists())
