@@ -67,7 +67,8 @@ class SpeakerDiarizationPipeline {
     suspend fun identify(
         dialogue: List<TranscribedDialogue>,
         engine: SpeakerDiarizationEngine,
-        speakerNames: Map<String, String> = emptyMap()
+        speakerNames: Map<String, String> = emptyMap(),
+        audioFile: java.io.File? = null
     ): SpeakerDiarizationResult {
         require(dialogue.isNotEmpty()) { "There is no dialogue to identify" }
         require(dialogue.all { it.startMs >= 0L && it.endMs > it.startMs && it.text.isNotBlank() }) {
@@ -76,7 +77,7 @@ class SpeakerDiarizationPipeline {
         val inputs = dialogue.mapIndexed { index, segment ->
             SpeakerDiarizationInput("segment-$index", segment.startMs, segment.endMs, segment.text)
         }
-        val response = engine.identify(SpeakerDiarizationRequest(inputs))
+        val response = engine.identify(SpeakerDiarizationRequest(inputs, audioFile))
         val expectedIds = inputs.map { it.dialogueId }.toSet()
         require(response.assignments.map { it.dialogueId }.distinct().size == response.assignments.size) {
             "Speaker response contains duplicate dialogue assignments"
