@@ -137,18 +137,17 @@ class SherpaOnnxSpeakerEmbeddingRuntimeFactory(
 
     override fun create(modelFile: File): SpeakerEmbeddingRuntime {
         require(modelFile.isFile && modelFile.length() > 0L) { "Speaker recognition model is missing." }
-        val extractor = SpeakerEmbeddingExtractor(
-            config = SpeakerEmbeddingExtractorConfig(
-                model = modelFile.absolutePath,
-                numThreads = numThreads,
-                debug = false,
-                provider = "cpu"
-            )
-        )
+        val config = SpeakerEmbeddingExtractorConfig.builder()
+            .setModel(modelFile.absolutePath)
+            .setNumThreads(numThreads)
+            .setDebug(false)
+            .setProvider("cpu")
+            .build()
+        val extractor = SpeakerEmbeddingExtractor(config)
         return try {
             SherpaOnnxSpeakerEmbeddingRuntime(
                 extractor,
-                SpeakerEmbeddingManager(extractor.dim()),
+                SpeakerEmbeddingManager(extractor.getDim()),
                 similarityThreshold
             )
         } catch (error: Throwable) {
