@@ -21,7 +21,9 @@ enum class HindiDubbingWorkflowStage {
 class HindiDubbingMovieExportWorkflow(
     private val speechStage: HindiDubbingSpeechStage = HindiDubbingSpeechStage(),
     private val exportPipeline: DubbingExportPipeline = DubbingExportPipeline(),
-    private val preparationPipeline: HindiDubbingPreparationPipeline = HindiDubbingPreparationPipeline()
+    private val preparationPipeline: HindiDubbingPreparationPipeline = HindiDubbingPreparationPipeline(),
+    private val offlineSpeakerEngineProvider: OfflineSpeakerDiarizationEngineProvider =
+        OfflineSpeakerDiarizationEngineProvider()
 ) {
     /**
      * Generates Hindi dialogue, builds the validated render manifest, then
@@ -80,7 +82,7 @@ class HindiDubbingMovieExportWorkflow(
         sourceVideoUri: android.net.Uri,
         project: DubbingProject,
         transcriptionEngine: SpeechTranscriptionEngine,
-        diarizationEngine: SpeakerDiarizationEngine,
+        diarizationEngine: SpeakerDiarizationEngine? = null,
         translationEngine: DialogueTranslationEngine,
         voiceProfilesBySpeakerId: Map<String, HindiVoiceProfile>,
         synthesisEngine: HindiSpeechSynthesisEngine,
@@ -100,12 +102,18 @@ class HindiDubbingMovieExportWorkflow(
         require(exportRequest.sourceVideoUri == selectedSource) {
             "Export request and selected video must reference the same source."
         }
+        val selectedDiarizationEngine = diarizationEngine ?: run {
+            require(project.mode == DubbingMode.OFFLINE) {
+                "Cloud dubbing requires an explicitly configured cloud speaker-identification engine."
+            }
+            offlineSpeakerEngineProvider.create(context)
+        }
         val prepared = preparationPipeline.prepare(
             context = context,
             sourceVideoUri = sourceVideoUri,
             project = project,
             transcriptionEngine = transcriptionEngine,
-            diarizationEngine = diarizationEngine,
+            diarizationEngine = selectedDiarizationEngine,
             translationEngine = translationEngine,
             voiceProfilesBySpeakerId = voiceProfilesBySpeakerId,
             sourceLanguageTag = sourceLanguageTag,
