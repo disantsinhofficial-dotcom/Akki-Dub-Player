@@ -10,14 +10,16 @@ import org.mockito.Mockito
 class OfflineSpeakerDiarizationEngineProviderTest {
     @Test
     fun createsExistingOfflineEngineWhenInstalledModelIsValid() {
-        val directory = createTempDirectory("akki-speaker-provider").toFile()
+        val directory = temporaryDirectory("akki-speaker-provider")
         val context = Mockito.mock(Context::class.java)
-        Mockito.doReturn(context).when(context).applicationContext
-        Mockito.doReturn(directory).when(context).filesDir
+        Mockito.doReturn(context).\`when\`(context).applicationContext
+        Mockito.doReturn(directory).\`when\`(context).filesDir
         try {
             val provider = OfflineSpeakerDiarizationEngineProvider(
-                modelValidator = { it.parentFile == File(directory, SherpaOnnxSpeakerModelStore.MODEL_DIRECTORY) &&
-                    it.name == SherpaOnnxSpeakerModelStore.MODEL_FILE_NAME }
+                modelValidator = { file ->
+                    file.parentFile == File(directory, SherpaOnnxSpeakerModelStore.MODEL_DIRECTORY) &&
+                        file.name == SherpaOnnxSpeakerModelStore.MODEL_FILE_NAME
+                }
             )
             val engine = provider.create(context)
             assertEquals("sherpa-onnx-speaker-embedding", engine.engineId)
@@ -29,10 +31,10 @@ class OfflineSpeakerDiarizationEngineProviderTest {
 
     @Test
     fun refusesToStartWhenOfflineModelIsNotInstalledOrVerified() {
-        val directory = createTempDirectory("akki-speaker-provider-missing").toFile()
+        val directory = temporaryDirectory("akki-speaker-provider-missing")
         val context = Mockito.mock(Context::class.java)
-        Mockito.doReturn(context).when(context).applicationContext
-        Mockito.doReturn(directory).when(context).filesDir
+        Mockito.doReturn(context).\`when\`(context).applicationContext
+        Mockito.doReturn(directory).\`when\`(context).filesDir
         try {
             val provider = OfflineSpeakerDiarizationEngineProvider(modelValidator = { false })
             val error = assertThrows(IllegalArgumentException::class.java) {
@@ -43,4 +45,10 @@ class OfflineSpeakerDiarizationEngineProviderTest {
             directory.deleteRecursively()
         }
     }
+
+    private fun temporaryDirectory(prefix: String): File =
+        File.createTempFile(prefix, "").apply {
+            check(delete())
+            check(mkdir())
+        }
 }
