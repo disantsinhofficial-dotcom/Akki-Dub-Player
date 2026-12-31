@@ -20,7 +20,11 @@ data class SpeakerDiarizationInput(
     }
 }
 
-data class SpeakerDiarizationRequest(val dialogue: List<SpeakerDiarizationInput>) {
+data class SpeakerDiarizationRequest(
+    val dialogue: List<SpeakerDiarizationInput>,
+    /** Original extracted audio remains available for the duration of preparation. */
+    val audioFile: java.io.File? = null
+) {
     init {
         require(dialogue.isNotEmpty())
         require(dialogue.map { it.dialogueId }.distinct().size == dialogue.size)

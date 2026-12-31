@@ -2,6 +2,7 @@ package com.akki.dubplayer
 
 import android.content.Context
 import android.net.Uri
+import java.io.File
 
 /** Ordered stages emitted while preparing a movie for Hindi voice generation. */
 enum class HindiDubbingPreparationStage {
@@ -72,7 +73,8 @@ class HindiDubbingPreparationPipeline(
             val diarization = diarizationPipeline.identify(
                 dialogue = transcription.dialogue,
                 engine = diarizationEngine,
-                speakerNames = project.speakers.associate { it.id to it.displayName }
+                speakerNames = project.speakers.associate { it.id to it.displayName },
+                audioFile = extracted.file
             )
             onProgress(
                 HindiDubbingPreparationStage.IDENTIFYING_SPEAKERS,

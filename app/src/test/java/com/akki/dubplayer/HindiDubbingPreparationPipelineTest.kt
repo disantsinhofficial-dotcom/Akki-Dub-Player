@@ -47,6 +47,7 @@ class HindiDubbingPreparationPipelineTest {
             assertEquals(DialogueStage.TRANSLATED, result.project.segments.single().stage)
             assertTrue(recognition.called)
             assertTrue(diarization.called)
+            assertEquals(audio, diarization.audioFile)
             assertTrue(translation.called)
         } finally {
             audio.delete()
@@ -166,10 +167,12 @@ class HindiDubbingPreparationPipelineTest {
 
     private class FakeDiarizationEngine : SpeakerDiarizationEngine {
         var called = false
+        var audioFile: File? = null
         override val engineId = "test-diarization"
         override val mode = DubbingMode.OFFLINE
         override suspend fun identify(request: SpeakerDiarizationRequest): SpeakerDiarizationResponse {
             called = true
+            audioFile = request.audioFile
             return SpeakerDiarizationResponse(
                 request.dialogue.map { SpeakerAssignment(it.dialogueId, "speaker-a", 0.99f) }
             )
