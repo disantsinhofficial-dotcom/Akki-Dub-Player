@@ -88,6 +88,7 @@ class SherpaOnnxSpeakerDiarizationEngineTest {
         }
         val runtime = FakeRuntime()
         val engine = SherpaOnnxSpeakerDiarizationEngine(
+            context = mock(Context::class.java),
             modelFile = model,
             decodeAudio = SpeakerDiarizationAudioDecoder { pcm },
             runtimeFactory = SpeakerEmbeddingRuntimeFactory { runtime }
