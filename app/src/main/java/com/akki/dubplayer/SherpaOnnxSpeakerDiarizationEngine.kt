@@ -63,7 +63,7 @@ class SherpaOnnxSpeakerDiarizationEngine(
                     val startMs = line.startMs
                     val endMs = line.endMs.coerceAtMost(durationMs)
                     if (endMs - startMs < MIN_TURN_DURATION_MS) {
-                        SpeakerAssignment(line.dialogueId, "speaker-unverified")
+                        SpeakerAssignment(line.dialogueId, "speaker-unverified-${line.dialogueId}", confidence = 0f)
                     } else {
                         val durationMs = endMs - startMs
                         val windowCount = ((durationMs - 1L) / MAX_WINDOW_MS + 1L).toInt()

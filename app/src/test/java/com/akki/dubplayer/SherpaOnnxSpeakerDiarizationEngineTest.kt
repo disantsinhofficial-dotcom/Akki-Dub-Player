@@ -78,6 +78,44 @@ class SherpaOnnxSpeakerDiarizationEngineTest {
         directory.deleteRecursively()
     }
 
+
+    @Test
+    fun multipleShortTurnsRemainSeparateAndExplicitlyUnverified(): Unit = runBlocking {
+        val directory = Files.createTempDirectory("akki-speaker-short-multiple").toFile()
+        val sourceAudio = File(directory, "movie.m4a").apply { writeBytes(byteArrayOf(1)) }
+        val model = File(directory, "speaker.onnx").apply { writeBytes(byteArrayOf(1)) }
+        val pcm = Pcm16FileStore.create(directory, 16_000, 1).also {
+            it.append(ShortArray(32_000) { 5_000 })
+        }
+        val runtime = FakeRuntime()
+        val engine = SherpaOnnxSpeakerDiarizationEngine(
+            context = mock(Context::class.java),
+            modelFile = model,
+            decodeAudio = SpeakerDiarizationAudioDecoder { pcm },
+            runtimeFactory = SpeakerEmbeddingRuntimeFactory { runtime }
+        )
+
+        val result = engine.identify(
+            SpeakerDiarizationRequest(
+                dialogue = listOf(
+                    SpeakerDiarizationInput("short-a", 100, 600, "Yes"),
+                    SpeakerDiarizationInput("short-b", 700, 1_200, "No")
+                ),
+                audioFile = sourceAudio
+            )
+        )
+
+        assertEquals(
+            listOf("speaker-unverified-short-a", "speaker-unverified-short-b"),
+            result.assignments.map { it.speakerId }
+        )
+        assertEquals(listOf(0f, 0f), result.assignments.map { it.confidence })
+        assertEquals(0, runtime.computedEmbeddings)
+        assertTrue(runtime.closed)
+        assertFalse(pcm.file.exists())
+        directory.deleteRecursively()
+    }
+
     @Test
     fun shortDialogueIsMarkedUnverifiedInsteadOfGuessing(): Unit = runBlocking {
         val directory = Files.createTempDirectory("akki-speaker-short-test").toFile()
