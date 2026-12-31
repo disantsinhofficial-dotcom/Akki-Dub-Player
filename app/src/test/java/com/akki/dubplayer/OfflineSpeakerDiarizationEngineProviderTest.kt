@@ -12,8 +12,7 @@ class OfflineSpeakerDiarizationEngineProviderTest {
     fun createsExistingOfflineEngineWhenInstalledModelIsValid() {
         val directory = temporaryDirectory("akki-speaker-provider")
         val context = Mockito.mock(Context::class.java)
-        Mockito.doReturn(context).\`when\`(context).applicationContext
-        Mockito.doReturn(directory).\`when\`(context).filesDir
+        Mockito.`when`(context.filesDir).thenReturn(directory)
         try {
             val provider = OfflineSpeakerDiarizationEngineProvider(
                 modelValidator = { file ->
@@ -33,8 +32,7 @@ class OfflineSpeakerDiarizationEngineProviderTest {
     fun refusesToStartWhenOfflineModelIsNotInstalledOrVerified() {
         val directory = temporaryDirectory("akki-speaker-provider-missing")
         val context = Mockito.mock(Context::class.java)
-        Mockito.doReturn(context).\`when\`(context).applicationContext
-        Mockito.doReturn(directory).\`when\`(context).filesDir
+        Mockito.`when`(context.filesDir).thenReturn(directory)
         try {
             val provider = OfflineSpeakerDiarizationEngineProvider(modelValidator = { false })
             val error = assertThrows(IllegalArgumentException::class.java) {
