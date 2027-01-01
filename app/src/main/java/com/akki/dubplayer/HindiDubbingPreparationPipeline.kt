@@ -4,6 +4,15 @@ import android.content.Context
 import android.net.Uri
 import java.io.File
 
+/** Ordered stages emitted while preparing a movie for Hindi voice generation. */
+enum class HindiDubbingPreparationStage {
+    EXTRACTING_AUDIO,
+    TRANSCRIBING,
+    IDENTIFYING_SPEAKERS,
+    TRANSLATING,
+    PREPARING_VOICES
+}
+
 /** Coordinates analysis and the later, user-driven character voice assignment. */
 class HindiDubbingPreparationPipeline(
     private val extractAudio: suspend (Context, Uri) -> ExtractedAudio = { context, uri ->
