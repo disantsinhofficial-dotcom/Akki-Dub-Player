@@ -1,4 +1,8 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import File
+import URL
+import MessageDigest
+import ZipFile
 
 plugins {
     id("com.android.application")
@@ -22,8 +26,8 @@ val prepareOnnxRuntimeAndroid = tasks.register("prepareOnnxRuntimeAndroid") {
         val archive = onnxRuntimeArchive.get().asFile
         val output = onnxRuntimeOutput.get().asFile
         val expectedSha256 = "01518867f78241138b6aa25925802e843a4fa9085af8d303d49e35bbb52aff4d"
-        fun sha256(file: java.io.File): String {
-            val digest = java.security.MessageDigest.getInstance("SHA-256")
+        fun sha256(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
             file.inputStream().buffered().use { input ->
                 val buffer = ByteArray(64 * 1024)
                 while (true) {
@@ -36,9 +40,9 @@ val prepareOnnxRuntimeAndroid = tasks.register("prepareOnnxRuntimeAndroid") {
         }
         archive.parentFile.mkdirs()
         if (!archive.isFile || sha256(archive) != expectedSha256) {
-            val temporary = java.io.File(archive.parentFile, archive.name + ".download")
+            val temporary = File(archive.parentFile, archive.name + ".download")
             temporary.delete()
-            java.net.URL("https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.28.2/onnxruntime-android-1.28.2.zip")
+            URL("https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.28.2/onnxruntime-android-1.28.2.zip")
                 .openConnection().apply {
                     connectTimeout = 20_000
                     readTimeout = 180_000
@@ -52,25 +56,25 @@ val prepareOnnxRuntimeAndroid = tasks.register("prepareOnnxRuntimeAndroid") {
             check(temporary.renameTo(archive)) { "Could not finalize ONNX Runtime archive." }
         }
         output.deleteRecursively()
-        val classesDirectory = java.io.File(output, "libs")
-        val jniDirectory = java.io.File(output, "jniLibs")
+        val classesDirectory = File(output, "libs")
+        val jniDirectory = File(output, "jniLibs")
         check(classesDirectory.mkdirs() && jniDirectory.mkdirs()) {
             "Could not prepare ONNX Runtime Android Java API directories."
         }
-        java.util.zip.ZipFile(archive).use { zip ->
+        ZipFile(archive).use { zip ->
             val classes = zip.getEntry("classes.jar") ?: error("ONNX Runtime archive is missing classes.jar.")
             zip.getInputStream(classes).use { input ->
-                java.io.File(classesDirectory, "onnxruntime-android.jar").outputStream().use { outputStream ->
+                File(classesDirectory, "onnxruntime-android.jar").outputStream().use { outputStream ->
                     input.copyTo(outputStream)
                 }
             }
             listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64").forEach { abi ->
                 val entry = zip.getEntry("jni/$abi/libonnxruntime4j_jni.so")
                     ?: error("ONNX Runtime archive is missing the JNI bridge for $abi.")
-                val destination = java.io.File(jniDirectory, abi)
+                val destination = File(jniDirectory, abi)
                 check(destination.mkdirs() || destination.isDirectory)
                 zip.getInputStream(entry).use { input ->
-                    java.io.File(destination, "libonnxruntime4j_jni.so").outputStream().use { outputStream ->
+                    File(destination, "libonnxruntime4j_jni.so").outputStream().use { outputStream ->
                         input.copyTo(outputStream)
                     }
                 }
