@@ -17,7 +17,7 @@ if (file("google-services.json").isFile) {
 }
 
 
-val onnxRuntimeArchive = layout.buildDirectory.file("onnxruntime/onnxruntime-android-1.28.2.zip")
+val onnxRuntimeArchive = layout.buildDirectory.file("onnxruntime/onnxruntime-android-1.23.2.zip")
 val onnxRuntimeOutput = layout.buildDirectory.dir("generated/onnxruntime-android")
 val prepareOnnxRuntimeAndroid = tasks.register("prepareOnnxRuntimeAndroid") {
     outputs.file(onnxRuntimeArchive)
@@ -25,7 +25,7 @@ val prepareOnnxRuntimeAndroid = tasks.register("prepareOnnxRuntimeAndroid") {
     doLast {
         val archive = onnxRuntimeArchive.get().asFile
         val output = onnxRuntimeOutput.get().asFile
-        val expectedSha256 = "01518867f78241138b6aa25925802e843a4fa9085af8d303d49e35bbb52aff4d"
+        val expectedSha256 = "82048d1f462218adae4ba76477089ab0ba76093d84f733540066db1a8ba6b827"
         fun sha256(file: File): String {
             val digest = MessageDigest.getInstance("SHA-256")
             file.inputStream().buffered().use { input ->
@@ -42,7 +42,7 @@ val prepareOnnxRuntimeAndroid = tasks.register("prepareOnnxRuntimeAndroid") {
         if (!archive.isFile || sha256(archive) != expectedSha256) {
             val temporary = File(archive.parentFile, archive.name + ".download")
             temporary.delete()
-            URL("https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.28.2/onnxruntime-android-1.28.2.zip")
+            URL("https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.23.2/onnxruntime-android-1.23.2.zip")
                 .openConnection().apply {
                     connectTimeout = 20_000
                     readTimeout = 180_000
@@ -50,7 +50,7 @@ val prepareOnnxRuntimeAndroid = tasks.register("prepareOnnxRuntimeAndroid") {
                     temporary.outputStream().buffered().use { outputStream -> input.copyTo(outputStream) }
                 }
             check(sha256(temporary) == expectedSha256) {
-                "Downloaded ONNX Runtime 1.28.2 archive failed SHA-256 verification."
+                "Downloaded ONNX Runtime 1.23.2 archive failed SHA-256 verification."
             }
             archive.delete()
             check(temporary.renameTo(archive)) { "Could not finalize ONNX Runtime archive." }
@@ -134,7 +134,7 @@ dependencies {
     // Offline speech recognition; model files are downloaded separately at runtime.
     implementation("com.github.k2-fsa:sherpa-onnx:v2.0.4")
 
-    // Matching ONNX Runtime 1.28.2 Java API/JNI bridge; native libonnxruntime.so comes from Sherpa.
+    // Matching ONNX Runtime 1.23.2 Java API/JNI bridge; native libonnxruntime.so comes from Sherpa.
     implementation(files(layout.buildDirectory.file("generated/onnxruntime-android/libs/onnxruntime-android.jar")))
 
 
