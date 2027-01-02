@@ -141,6 +141,7 @@ private fun AkkiDubApp() {
                     }
                 }
                 Text("Dubbing workspace", style = MaterialTheme.typography.titleLarge)
+                selectedVideo?.let { videoUri -> HindiDubbingWorkflowPanel(sourceVideoUri = videoUri) }
                 ActionTile(
                     if (selectedHindiAudio == null) "Load Hindi audio track" else "Change Hindi audio track",
                     selectedHindiAudio?.lastPathSegment ?: "Choose an external Hindi audio file",
