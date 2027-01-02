@@ -13,6 +13,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +59,26 @@ fun HindiDubbingWorkflowPanel(
     var analysis by remember(sourceVideoUri) { mutableStateOf<HindiDubbingAnalysisResult?>(null) }
     var prepared by remember(sourceVideoUri) { mutableStateOf<HindiDubbingPreparationResult?>(null) }
     var job by remember(sourceVideoUri) { mutableStateOf<Job?>(null) }
+    var intermediateAacUri by remember(sourceVideoUri) { mutableStateOf<Uri?>(null) }
+    var outputMp4Uri by remember(sourceVideoUri) { mutableStateOf<Uri?>(null) }
+    var exporting by remember(sourceVideoUri) { mutableStateOf(false) }
+    var exportJob by remember(sourceVideoUri) { mutableStateOf<Job?>(null) }
+    val intermediateAacPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("audio/mp4")
+    ) { uri ->
+        if (uri != null) {
+            intermediateAacUri = uri
+            progress = "Temporary audio destination selected. Now choose the final MP4 location."
+        }
+    }
+    val outputMp4Picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("video/mp4")
+    ) { uri ->
+        if (uri != null) {
+            outputMp4Uri = uri
+            progress = "MP4 destination selected. Ready to generate and export."
+        }
+    }
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -162,20 +184,92 @@ fun HindiDubbingWorkflowPanel(
                         }
                     }
                 )
-                prepared?.let {
+                prepared?.let { ready ->
                     Text(
-                        "Ready for speech generation: ${it.voiceRequests.size} dialogue lines.",
+                        "Ready for speech generation: ${ready.voiceRequests.size} dialogue lines.",
                         color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.bodyMedium
+                    )
+                    OutlinedButton(
+                        onClick = { intermediateAacPicker.launch("akki-dub-temporary.m4a") },
+                        enabled = !exporting,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (intermediateAacUri == null) "Choose temporary audio destination" else "Change temporary audio destination") }
+                    OutlinedButton(
+                        onClick = { outputMp4Picker.launch("Akki-Dubbed-Movie.mp4") },
+                        enabled = !exporting,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (outputMp4Uri == null) "Choose final MP4 save location" else "Change final MP4 save location") }
+                    Button(
+                        onClick = {
+                            val temporaryAudio = intermediateAacUri
+                            val outputVideo = outputMp4Uri
+                            if (temporaryAudio != null && outputVideo != null) {
+                                exportJob = scope.launch {
+                                    exporting = true
+                                    val ttsEngine = AndroidHindiTtsEngine(context.applicationContext, requireOfflineVoice = true)
+                                    try {
+                                        val request = DubbingExportRequest(
+                                            sourceVideoUri = sourceVideoUri.toString(),
+                                            intermediateAacUri = temporaryAudio.toString(),
+                                            outputMp4Uri = outputVideo.toString()
+                                        )
+                                        HindiDubbingMovieExportWorkflow().generateAndExport(
+                                            context = context,
+                                            project = ready.project,
+                                            requests = ready.voiceRequests,
+                                            engine = ttsEngine,
+                                            exportRequest = request,
+                                            onProgress = { completed, total ->
+                                                progress = "Generating Hindi speech: $completed / $total"
+                                            },
+                                            onExportStarting = {
+                                                progress = "Mixing original audio and Hindi dialogue, then exporting MP4…"
+                                            },
+                                            onExportCompleted = {
+                                                progress = "Dubbed MP4 successfully saved."
+                                            }
+                                        )
+                                    } catch (cancelled: CancellationException) {
+                                        progress = "Hindi dubbing export cancelled."
+                                        throw cancelled
+                                    } catch (error: Exception) {
+                                        progress = error.message ?: "Hindi dubbing export failed."
+                                    } finally {
+                                        ttsEngine.close()
+                                        exporting = false
+                                        exportJob = null
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !exporting && intermediateAacUri != null && outputMp4Uri != null,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (exporting) "Generating and exporting…" else "Generate Hindi speech and export MP4") }
+                    if (exporting) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            CircularProgressIndicator()
+                            Text("Please keep the app open while the movie is being exported.")
+                        }
+                        OutlinedButton(onClick = { exportJob?.cancel() }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Cancel export")
+                        }
+                    }
+                    Text(
+                        "The temporary M4A is removed automatically after export. The final MP4 is saved to the location you choose.",
+                        style = MaterialTheme.typography.bodySmall
                     )
                     OutlinedButton(
                         onClick = {
                             analysis = null
                             prepared = null
+                            intermediateAacUri = null
+                            outputMp4Uri = null
                             progress = "Ready to analyze selected movie."
                         },
+                        enabled = !exporting,
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Analyze another time") }
+                    ) { Text("Analyze another movie") }
                 }
             }
             Text(progress, style = MaterialTheme.typography.bodySmall)

@@ -85,3 +85,9 @@ class HindiSpeechSynthesisPipeline {
         return SpeechSynthesisResult(generated, generated.size, requests.size)
     }
 }
+
+
+/** Optional cleanup contract for engines that own temporary generated audio files. */
+interface HindiSpeechSynthesisArtifactCleaner {
+    fun cleanupGeneratedAudio(generated: List<SpeechSynthesisResponse>)
+}

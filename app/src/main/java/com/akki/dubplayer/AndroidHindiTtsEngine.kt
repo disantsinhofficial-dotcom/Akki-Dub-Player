@@ -32,7 +32,7 @@ class AndroidHindiTtsEngine(
     private val requireOfflineVoice: Boolean = true,
     private val initializationTimeoutMs: Long = 20_000L,
     private val synthesisTimeoutMs: Long = 180_000L
-) : HindiSpeechSynthesisEngine, AutoCloseable {
+) : HindiSpeechSynthesisEngine, HindiSpeechSynthesisArtifactCleaner, AutoCloseable {
 
     private val appContext = context.applicationContext
     private val mutex = Mutex()
@@ -233,6 +233,22 @@ class AndroidHindiTtsEngine(
         voice.quality >= Voice.QUALITY_HIGH -> "high"
         voice.quality >= Voice.QUALITY_NORMAL -> "normal"
         else -> "low"
+    }
+
+    /**
+     * Deletes only WAV files created by this engine inside this app's cache directory.
+     * Other providers' files and user-owned documents are never touched.
+     */
+    override fun cleanupGeneratedAudio(generated: List<SpeechSynthesisResponse>) {
+        val cachePath = appContext.cacheDir.canonicalFile
+        generated.forEach { response ->
+            val uri = runCatching { java.net.URI(response.audioUri) }.getOrNull() ?: return@forEach
+            if (uri.scheme != "file") return@forEach
+            val file = runCatching { File(uri).canonicalFile }.getOrNull() ?: return@forEach
+            if (file.parentFile == cachePath && file.name.startsWith("akki-hindi-") && file.extension == "wav") {
+                runCatching { file.delete() }
+            }
+        }
     }
 
     override fun close() {

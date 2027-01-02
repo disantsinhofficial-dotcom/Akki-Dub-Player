@@ -50,25 +50,30 @@ class HindiDubbingMovieExportWorkflow(
             engine = engine,
             onProgress = onProgress
         )
-        val manifest = buildRenderManifest(
-            project = project,
-            requests = requests,
-            speech = speech,
-            settings = settings,
-            maxSpeechSpeed = maxSpeechSpeed
-        )
-        val exported = exportWithProgress(
-            onStarting = onExportStarting,
-            onCompleted = onExportCompleted
-        ) {
-            exportPipeline.exportFromUris(
-                context = context,
-                request = exportRequest,
-                manifest = manifest,
-                chunkFrames = chunkFrames
+        try {
+            val manifest = buildRenderManifest(
+                project = project,
+                requests = requests,
+                speech = speech,
+                settings = settings,
+                maxSpeechSpeed = maxSpeechSpeed
             )
+            val exported = exportWithProgress(
+                onStarting = onExportStarting,
+                onCompleted = onExportCompleted
+            ) {
+                exportPipeline.exportFromUris(
+                    context = context,
+                    request = exportRequest,
+                    manifest = manifest,
+                    chunkFrames = chunkFrames
+                )
+            }
+            return HindiDubbingMovieExportResult(speech, manifest, exported)
+        } finally {
+            (engine as? HindiSpeechSynthesisArtifactCleaner)
+                ?.cleanupGeneratedAudio(speech.synthesis.generated)
         }
-        return HindiDubbingMovieExportResult(speech, manifest, exported)
     }
 
 
