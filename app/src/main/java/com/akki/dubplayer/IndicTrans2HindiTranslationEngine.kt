@@ -52,7 +52,7 @@ class IndicTrans2HindiTranslationEngine private constructor(
         require(text.isNotBlank()) { "Cannot translate an empty dialogue segment." }
         val prepared = IndicTransText.preprocess(text, SOURCE_LANGUAGE)
         val pieces = sourceTokenizer.encode(prepared.text)
-        val body = if (pieces.size > maxSourceTokens - 3) pieces.copyOfRange(0, maxSourceTokens - 3) else pieces
+        val body = sourceBody(pieces, maxSourceTokens)
         val sourceIds = LongArray(body.size + 3)
         sourceIds[0] = sourceTagId.toLong()
         sourceIds[1] = targetTagId.toLong()
@@ -74,9 +74,8 @@ class IndicTrans2HindiTranslationEngine private constructor(
 
     /** Base decoder fallback: no optional KV-cache model is needed or downloaded. */
     private fun decodeCacheless(hidden: OnnxTensor, mask: OnnxTensor): List<Int> {
-        val generated = ArrayList<Int>(MAX_NEW_TOKENS)
         var prefix = longArrayOf(DECODER_START_TOKEN.toLong())
-        repeat(MAX_NEW_TOKENS) {
+        return decodeTokens(MAX_NEW_TOKENS) {
             val next = OnnxTensor.createTensor(
                 environment, LongBuffer.wrap(prefix), longArrayOf(1L, prefix.size.toLong())
             ).use { decoderInput ->
@@ -84,19 +83,19 @@ class IndicTrans2HindiTranslationEngine private constructor(
                     mapOf("input_ids" to decoderInput, "encoder_attention_mask" to mask, "encoder_hidden_states" to hidden),
                     setOf("logits")
                 ).use { output -> argmaxLastStep(output.get(0).value) }
-            } ?: error("IndicTrans2 decoder returned an invalid logits tensor.")
-            if (next == IndicTrans2BpeTokenizer.EOS) return generated
-            generated.add(next)
-            prefix = prefix.copyOf(prefix.size + 1).also { it[it.lastIndex] = next.toLong() }
+            }
+            if (next != null && next != IndicTrans2BpeTokenizer.EOS) {
+                prefix = prefix.copyOf(prefix.size + 1).also { it[it.lastIndex] = next.toLong() }
+            }
+            next
         }
-        return generated
     }
 
     private fun argmaxLastStep(value: Any?): Int? {
         @Suppress("UNCHECKED_CAST")
         val batch = value as? Array<Array<FloatArray>> ?: return null
         val last = batch.firstOrNull()?.lastOrNull() ?: return null
-        if (last.isEmpty()) return null
+        if (last.isEmpty() || last.any { !it.isFinite() }) return null
         var bestIndex = 0
         var bestValue = Float.NEGATIVE_INFINITY
         for (index in last.indices) if (last[index] > bestValue) {
@@ -120,6 +119,28 @@ class IndicTrans2HindiTranslationEngine private constructor(
         const val TARGET_TAG_ID = 15
         private const val DECODER_START_TOKEN = 2
         private const val MAX_NEW_TOKENS = 128
+
+        /** Refuse silent source truncation: omitted dialogue would corrupt dubbing alignment. */
+        internal fun sourceBody(pieces: IntArray, maxSourceTokens: Int): IntArray {
+            require(maxSourceTokens >= 3) { "Invalid source token limit." }
+            require(pieces.size <= maxSourceTokens - 3) {
+                "Dialogue exceeds the translation model's token limit; refusing a partial translation."
+            }
+            return pieces
+        }
+
+        /** Return only after EOS; malformed logits or an exhausted budget must not look successful. */
+        internal fun decodeTokens(budget: Int, nextToken: () -> Int?): List<Int> {
+            require(budget > 0) { "Invalid decoder token budget." }
+            val generated = ArrayList<Int>(budget)
+            repeat(budget) {
+                val next = nextToken()
+                    ?: error("IndicTrans2 decoder returned invalid or non-finite logits.")
+                if (next == IndicTrans2BpeTokenizer.EOS) return generated
+                generated.add(next)
+            }
+            error("IndicTrans2 decoder exhausted its token budget before EOS; refusing partial output.")
+        }
 
         fun normalizeLanguage(tag: String): String = when (tag.trim().lowercase()) {
             "en", "en-us", "en-gb", "eng_latn" -> SOURCE_LANGUAGE
