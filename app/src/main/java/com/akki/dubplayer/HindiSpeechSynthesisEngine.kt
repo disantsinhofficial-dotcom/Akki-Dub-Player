@@ -54,7 +54,7 @@ data class SpeechSynthesisResult(
 
 /**
  * Synthesizes dialogue sequentially to bound memory and provider load.
- * It preserves dialogue IDs and intended movie start times for later alignment.
+ * Partial engine-owned artifacts are cleaned if synthesis fails or is cancelled.
  */
 class HindiSpeechSynthesisPipeline {
     suspend fun synthesize(
@@ -67,22 +67,31 @@ class HindiSpeechSynthesisPipeline {
             "Dialogue IDs must be unique"
         }
         val generated = mutableListOf<SpeechSynthesisResponse>()
-        requests.forEachIndexed { index, request ->
-            val response = engine.synthesize(
-                SpeechSynthesisRequest(
-                    dialogueId = request.dialogueId,
-                    text = request.text,
-                    voiceProfile = request.voiceProfile,
-                    desiredStartMs = request.startMs
+        try {
+            requests.forEachIndexed { index, request ->
+                val response = engine.synthesize(
+                    SpeechSynthesisRequest(
+                        dialogueId = request.dialogueId,
+                        text = request.text,
+                        voiceProfile = request.voiceProfile,
+                        desiredStartMs = request.startMs
+                    )
                 )
-            )
-            require(response.dialogueId == request.dialogueId) {
-                "Speech provider returned audio for a different dialogue"
+                require(response.dialogueId == request.dialogueId) {
+                    "Speech provider returned audio for a different dialogue"
+                }
+                generated += response
+                onProgress(index + 1, requests.size)
             }
-            generated += response
-            onProgress(index + 1, requests.size)
+            return SpeechSynthesisResult(generated, generated.size, requests.size)
+        } catch (failure: Throwable) {
+            // Preserve the original synthesis/cancellation error if cleanup also fails.
+            runCatching {
+                (engine as? HindiSpeechSynthesisArtifactCleaner)
+                    ?.cleanupGeneratedAudio(generated.toList())
+            }
+            throw failure
         }
-        return SpeechSynthesisResult(generated, generated.size, requests.size)
     }
 }
 

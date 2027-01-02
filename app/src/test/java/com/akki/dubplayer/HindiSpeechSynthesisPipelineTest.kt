@@ -79,6 +79,49 @@ class HindiSpeechSynthesisPipelineTest {
         }
     }
 
+
+    @Test
+    fun cleansCompletedTemporaryAudioWhenLaterDialogueSynthesisFails(): Unit = runBlocking {
+        val cleaned = mutableListOf<SpeechSynthesisResponse>()
+        val engine = object : HindiSpeechSynthesisEngine, HindiSpeechSynthesisArtifactCleaner {
+            var calls = 0
+            override val engineId = "partial-failure-test"
+            override val mode = DubbingMode.OFFLINE
+            override suspend fun synthesize(request: SpeechSynthesisRequest): SpeechSynthesisResponse {
+                calls++
+                if (calls == 2) throw IllegalStateException("second dialogue failed")
+                return SpeechSynthesisResponse(request.dialogueId, "file:///temporary/line-1.wav", 500L)
+            }
+            override fun cleanupGeneratedAudio(generated: List<SpeechSynthesisResponse>) {
+                cleaned += generated
+            }
+        }
+        val failure = runCatching { HindiSpeechSynthesisPipeline().synthesize(requests, engine) }.exceptionOrNull()
+        assertTrue(failure is IllegalStateException)
+        assertEquals(listOf("line-1"), cleaned.map { it.dialogueId })
+    }
+
+    @Test
+    fun cleansPartialAudioWhenProgressCallbackThrows(): Unit = runBlocking {
+        val cleaned = mutableListOf<SpeechSynthesisResponse>()
+        val engine = object : HindiSpeechSynthesisEngine, HindiSpeechSynthesisArtifactCleaner {
+            override val engineId = "progress-failure-test"
+            override val mode = DubbingMode.OFFLINE
+            override suspend fun synthesize(request: SpeechSynthesisRequest) =
+                SpeechSynthesisResponse(request.dialogueId, "file:///temporary/line.wav", 500L)
+            override fun cleanupGeneratedAudio(generated: List<SpeechSynthesisResponse>) {
+                cleaned += generated
+            }
+        }
+        val failure = runCatching {
+            HindiSpeechSynthesisPipeline().synthesize(requests, engine) { _, _ ->
+                throw IllegalStateException("progress observer failed")
+            }
+        }.exceptionOrNull()
+        assertTrue(failure is IllegalStateException)
+        assertEquals(listOf("line-1"), cleaned.map { it.dialogueId })
+    }
+
     private class FakeSynthesisEngine(
         private val handler: (SpeechSynthesisRequest) -> SpeechSynthesisResponse
     ) : HindiSpeechSynthesisEngine {
